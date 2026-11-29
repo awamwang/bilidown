@@ -411,7 +411,12 @@ class Engine:
         done_bytes = self.repo.task_done_bytes(task.id)
         active_bytes = 0
         speed = 0.0
+        total_bytes = 0
         for row in rows:
+            if row.total_size:
+                total_bytes += row.total_size
+            elif row.file_size:
+                total_bytes += row.file_size
             prog = self.progress.get(row.id)
             if prog:
                 active_bytes += prog.bytes_done
@@ -437,6 +442,7 @@ class Engine:
             "counts": counts,
             "done_bytes": done_bytes,
             "active_bytes": active_bytes,
+            "total_bytes": total_bytes,
             "speed": round(speed, 1),
             "row_count": len(rows),
         }

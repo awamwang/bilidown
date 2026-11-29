@@ -14,6 +14,9 @@ const S = {
   qualityOptions: [127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16],
   lastTaskSig: "",
   filter: "all",
+  rowsTaskId: "",
+  rowsTimer: null,
+  lastRowsSig: "",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -34,6 +37,16 @@ function fmtBytes(n) {
 }
 
 function fmtSpeed(n) { return fmtBytes(n); }
+
+function fmtEta(sec) {
+  if (!sec || sec <= 0 || sec > 359999) return "";
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 
 async function api(method, path, body) {
   const opts = { method, headers: {} };
@@ -131,6 +144,8 @@ function updateListActions() {
   const resumable = active.some((x) => x.status === "paused");
   $("#btn-pause-all").disabled = !pausable;
   $("#btn-resume-all").disabled = !resumable;
+  const totalSpeed = S.tasks.reduce((sum, x) => sum + (x.speed || 0), 0);
+  $("#total-speed").textContent = totalSpeed > 0 ? "↓ " + fmtSpeed(totalSpeed) + "/s" : "";
   const clear = $("#btn-clear");
   if (S.filter === "done") { clear.classList.remove("hidden"); clear.textContent = t("action.clear_done"); }
   else if (S.filter === "failed") { clear.classList.remove("hidden"); clear.textContent = t("action.clear_failed"); }
@@ -155,6 +170,9 @@ async function bulkClear() {
 function bindDialogs() {
   $$(".dlg-close").forEach((btn) => {
     btn.onclick = () => btn.closest("dialog").close();
+  });
+  $("#dlg-rows").addEventListener("close", () => {
+    if (S.rowsTimer) { clearInterval(S.rowsTimer); S.rowsTimer = null; }
   });
   $("#in-url").addEventListener("input", schedulePreview);
   $("#in-url").addEventListener("keydown", (e) => {
@@ -302,6 +320,10 @@ function renderTasks() {
     const barCls = task.status === "done" ? "done"
       : (task.status === "paused" ? "paused"
         : (failed && task.status === "failed" ? "failed" : ""));
+    const remaining = (task.total_bytes || 0) - (task.done_bytes + task.active_bytes);
+    const eta = task.speed > 0 && remaining > 0 && (task.total_bytes || 0) > 0
+      ? fmtEta(remaining / task.speed) : "";
+    const etaStr = eta ? t("task.eta", { eta }) : "";
     const cover = task.cover
       ? `<img class="task-cover" loading="lazy" referrerpolicy="no-referrer" src="${esc(task.cover)}" onerror="this.style.visibility='hidden'">`
       : `<div class="task-cover placeholder">${esc(t("dialog.attach_cover"))}</div>`;
@@ -336,6 +358,7 @@ function renderTasks() {
             <span>${esc(fmtBytes(task.done_bytes + task.active_bytes))}</span>
             <span class="sep">·</span><span>${pct}%</span>
             ${task.speed ? `<span class="sep">·</span><span>${esc(fmtSpeed(task.speed) + "/s")}</span>` : ""}
+            ${etaStr ? `<span class="sep">·</span><span>${esc(etaStr)}</span>` : ""}
           </div>
           <div class="task-actions">${actions.join("")}</div>
         </div>
@@ -381,31 +404,91 @@ async function revealPath(path, select) {
 }
 
 async function openRows(taskId) {
-  const task = S.tasks.find((x) => x.id === taskId);
-  const data = await api("GET", `/api/tasks/${taskId}/targets`);
+  S.rowsTaskId = taskId;
+  S.lastRowsSig = "";
+  await refreshRows();
+  $("#dlg-rows").showModal();
+  // 打开期间 1s 拉一次行状态：形状没变就只改 data-mark 元素，不重建 DOM（不打断按钮悬停）
+  if (S.rowsTimer) clearInterval(S.rowsTimer);
+  S.rowsTimer = setInterval(() => {
+    if ($("#dlg-rows").open) refreshRows();
+    else if (S.rowsTimer) { clearInterval(S.rowsTimer); S.rowsTimer = null; }
+  }, 1000);
+}
+
+async function refreshRows() {
+  try {
+    const data = await api("GET", `/api/tasks/${S.rowsTaskId}/targets`);
+    const sig = JSON.stringify(data.targets);
+    if (sig === S.lastRowsSig) return;
+    const rowsEl = $("#rows-list");
+    const sameShape = rowsEl.children.length === data.targets.length
+      && data.targets.length > 0
+      && data.targets.every((row) => {
+        const el = rowsEl.querySelector(`[data-row-id="${row.id}"]`);
+        return el && el.dataset.status === row.status
+          && el.dataset.hasPath === (row.file_path ? "1" : "0");
+      });
+    if (sameShape) {
+      updateRowsInPlace(data.targets);
+    } else {
+      buildRows(data.targets);
+    }
+    S.lastRowsSig = sig;
+  } catch (e) { /* 任务被删除等场景：静默 */ }
+}
+
+function rowPct(row) {
+  // done 行的 total_size 是音视频流总和，与成品文件大小不一致，直接视为 100%
+  if (row.status === "done") return 100;
+  const total = row.total_size || row.file_size || 0;
+  const done = row.bytes_done || 0;
+  return total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+}
+
+function buildRows(targets) {
   const rowsEl = $("#rows-list");
-  rowsEl.innerHTML = data.targets.map((row) => `
-    <div class="row-item">
-      <span>${statusBadge(row.status)}</span>
+  rowsEl.innerHTML = targets.map((row) => `
+    <div class="row-item" data-row-id="${row.id}" data-status="${esc(row.status)}" data-has-path="${row.file_path ? "1" : "0"}">
+      <span class="mark-status">${statusBadge(row.status)}</span>
       <span class="row-name" title="${esc(row.file_path || "")}">
-        ${esc(row.part && row.part !== row.title ? row.part : row.title)}${row.page_no > 1 ? "" : ""}
+        ${esc(row.part && row.part !== row.title ? row.part : row.title)}
       </span>
-      <span class="row-size">${row.bytes_done ? esc(fmtBytes(row.bytes_done)) : esc(fmtBytes(row.file_size))}</span>
-      ${row.speed ? `<span class="row-size">${esc(fmtSpeed(row.speed))}/s</span>` : ""}
+      <div class="row-progress ${row.status === "done" ? "done" : row.status === "failed" ? "failed" : ""}">
+        <i class="mark-progress" style="width:${rowPct(row)}%"></i>
+      </div>
+      <span class="row-size mark-bytes">${esc(fmtBytes(row.bytes_done || row.file_size || 0))}</span>
+      <span class="row-size mark-speed">${row.speed ? esc(fmtSpeed(row.speed)) + "/s" : ""}</span>
       ${row.status === "failed" ? `<button class="btn ghost small" data-retry="${row.id}">${esc(t("action.retry"))}</button>` : ""}
       ${row.file_path ? `<button class="btn ghost small" data-reveal="${esc(row.file_path)}">${esc(t("action.reveal"))}</button>` : ""}
       ${row.error ? `<span class="row-error" title="${esc(row.error)}">!</span>` : ""}
     </div>`).join("");
+  bindRowButtons();
+}
+
+function updateRowsInPlace(targets) {
+  const rowsEl = $("#rows-list");
+  targets.forEach((row) => {
+    const el = rowsEl.querySelector(`[data-row-id="${row.id}"]`);
+    if (!el) return;
+    el.querySelector(".mark-progress").style.width = rowPct(row) + "%";
+    el.querySelector(".mark-bytes").textContent = fmtBytes(row.bytes_done || row.file_size || 0);
+    el.querySelector(".mark-speed").textContent = row.speed ? fmtSpeed(row.speed) + "/s" : "";
+  });
+}
+
+function bindRowButtons() {
+  const rowsEl = $("#rows-list");
   rowsEl.querySelectorAll("[data-retry]").forEach((btn) => {
     btn.onclick = async () => {
       await api("POST", `/api/targets/${btn.dataset.retry}/retry`);
-      openRows(taskId);
+      S.lastRowsSig = "";
+      refreshRows();
     };
   });
   rowsEl.querySelectorAll("[data-reveal]").forEach((btn) => {
     btn.onclick = () => revealPath(btn.dataset.reveal, true);
   });
-  $("#dlg-rows").showModal();
 }
 
 let previewTimer = null;

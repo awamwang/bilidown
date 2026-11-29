@@ -204,3 +204,27 @@ async def test_delete_tasks_by_scope(tmp_path) -> None:
     removed = engine.delete_tasks()
     assert removed == 1
     assert engine.repo.list_tasks() == []
+
+
+def test_task_snapshot_total_bytes(tmp_path) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets(
+        "t1",
+        [
+            DownloadTarget(
+                id=0, task_id="t1", content_id="BV1test00000:1", status=ROW_DONE,
+                bvid="BV1test00000", page_no=1, cid=1, title="demo", part="P1",
+                file_path="x", file_size=100,
+            ),
+            DownloadTarget(
+                id=0, task_id="t1", content_id="BV1test00000:2", status=ROW_QUEUED,
+                bvid="BV1test00000", page_no=2, cid=2, title="demo", part="P2",
+                total_size=200,
+            ),
+        ],
+    )
+    snap = engine.task_snapshot(engine.repo.get_task("t1"))
+    assert snap["total_bytes"] == 300
+    assert snap["done_bytes"] == 100

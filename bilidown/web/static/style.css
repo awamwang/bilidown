@@ -188,13 +188,17 @@ body {
 /* ---------- list header: filter tabs + bulk actions ---------- */
 
 .list-header {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin-bottom: 14px;
 }
 .filter-tabs {
   display: inline-flex; gap: 2px; padding: 3px;
   background: var(--surface-2); border-radius: 999px;
+}
+.total-speed {
+  margin-left: auto;
+  font-size: 12px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 .filter-tab {
   display: inline-flex; align-items: center; gap: 6px;
@@ -337,8 +341,21 @@ label.full { grid-column: 1 / -1; }
   background: var(--surface-2); border-radius: var(--r-md); padding: 8px 12px; font-size: 12px;
 }
 .row-item .row-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-item .row-size { color: var(--text-3); flex: none; }
+.row-item .row-size { color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; }
+.row-item .row-size.mark-speed { min-width: 64px; text-align: right; }
 .row-item .row-error { color: var(--red); flex: none; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-progress {
+  width: 110px; flex: none;
+  height: 4px; border-radius: 2px; background: var(--surface-3);
+  overflow: hidden;
+}
+.row-progress > i {
+  display: block; height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, var(--blue), #40c4ff);
+  transition: width 0.3s ease;
+}
+.row-progress.done > i { background: var(--green); }
+.row-progress.failed > i { background: var(--red); }
 
 /* ---------- tabs ---------- */
 

@@ -83,6 +83,7 @@ STRINGS = {
     "status.done": "完成",
     "status.skipped": "已跳过",
     "task.rows": "{done}/{total} 行",
+    "task.eta": "剩余 {eta}",
     "task.speed": "{speed}/s",
     "task.empty": "暂无任务，粘贴链接开始下载",
     "task.filter_empty": "当前筛选下没有任务",
