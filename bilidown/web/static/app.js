@@ -18,6 +18,7 @@ const S = {
   rowsTimer: null,
   lastRowsSig: "",
   clipMonitor: false,
+  expanded: new Set(),
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -47,6 +48,48 @@ function fmtEta(sec) {
   const s = sec % 60;
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function fmtDate(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function originUrl(task) {
+  const k = task.root_key || "";
+  if (task.kind === "video") return `https://www.bilibili.com/video/${k}`;
+  if (task.kind === "bangumi") return `https://www.bilibili.com/bangumi/play/${k}`;
+  if (task.kind === "collection") {
+    const sid = k.replace(/^col/, "");
+    return `https://space.bilibili.com/${task.up_mid}/channel/collectiondetail?sid=${sid}`;
+  }
+  return "";
+}
+
+const ICON_CHEVRON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e2) {
+      return false;
+    }
+  }
 }
 
 async function api(method, path, body) {
@@ -315,6 +358,8 @@ function renderTasks() {
   const riskPaused = !$("#risk-banner").classList.contains("hidden");
   list.innerHTML = shown.map((task) => {
     const c = task.counts || {};
+    const expanded = S.expanded.has(task.id);
+    const origin = originUrl(task);
     const total = c.total || 0;
     const done = c.done || 0;
     const failed = c.failed || 0;
@@ -341,9 +386,26 @@ function renderTasks() {
     }
     actions.push(`<button class="btn ghost small" data-act="rows">${esc(t("action.rows"))} (${total})</button>`);
     if (task.save_dir) {
+      actions.push(`<button class="btn ghost small" data-act="copy-path">${esc(t("action.copy_path"))}</button>`);
       actions.push(`<button class="btn ghost small" data-act="open-dir">${esc(t("action.open_dir"))}</button>`);
     }
+    if (origin) {
+      actions.push(`<button class="btn ghost small" data-act="open-origin">${esc(t("action.open_origin"))}</button>`);
+    }
     actions.push(`<button class="btn danger small" data-act="delete">${esc(t("action.delete"))}</button>`);
+    const detailPairs = [
+      [t("task.d_save_dir"), task.save_dir || "—"],
+      [t("task.d_created"), fmtDate(task.created_at) || "—"],
+      [t("task.d_quality"), `${task.quality || "—"} / ${task.codec || "—"}`],
+    ];
+    if (task.audio_only) detailPairs.push([t("task.d_audio"), task.audio_format || "—"]);
+    if (task.collection_name) detailPairs.push([t("task.d_collection"), task.collection_name]);
+    if (task.season_title) detailPairs.push([t("task.d_season"), task.season_title]);
+    const detailsHtml = detailPairs.map(([label, value], idx) => `
+      <dt>${esc(label)}</dt>
+      <dd>${idx === 0 && task.save_dir
+        ? `${esc(value)} <button class="mini-btn" data-act="copy-path" title="${esc(t("action.copy_path"))}">${ICON_COPY}</button>`
+        : esc(value)}</dd>`).join("");
     return `
     <div class="task" data-id="${esc(task.id)}">
       <div class="task-top">
@@ -364,23 +426,51 @@ function renderTasks() {
           </div>
           <div class="task-actions">${actions.join("")}</div>
         </div>
+        <button class="chevron${expanded ? " open" : ""}" data-act="toggle-details" aria-label="${esc(t("task.details"))}" title="${esc(t("task.details"))}">${ICON_CHEVRON}</button>
+      </div>
+      <div class="task-details${expanded ? " open" : ""}">
+        <div class="details-inner"><dl class="detail-grid">${detailsHtml}</dl></div>
       </div>
     </div>`;
   }).join("");
   $$("#task-list .task").forEach((el) => {
     const id = el.dataset.id;
     el.querySelectorAll("[data-act]").forEach((btn) => {
-      btn.onclick = () => taskAction(id, btn.dataset.act);
+      btn.onclick = () => taskAction(id, btn.dataset.act, btn);
     });
   });
 }
 
-async function taskAction(id, act) {
+async function taskAction(id, act, btn) {
   const task = S.tasks.find((x) => x.id === id);
   try {
     if (act === "pause") { await api("POST", `/api/tasks/${id}/pause`); toast(t("toast.paused")); }
     else if (act === "resume") { await api("POST", `/api/tasks/${id}/resume`); $("#risk-banner").classList.add("hidden"); toast(t("toast.resumed")); }
     else if (act === "retry") { await api("POST", `/api/tasks/${id}/retry`); toast(t("toast.retried")); }
+    else if (act === "toggle-details") {
+      const card = btn.closest(".task");
+      const det = card.querySelector(".task-details");
+      const chev = card.querySelector(".chevron");
+      if (S.expanded.has(id)) {
+        S.expanded.delete(id);
+        det.classList.remove("open");
+        chev.classList.remove("open");
+      } else {
+        S.expanded.add(id);
+        det.classList.add("open");
+        chev.classList.add("open");
+      }
+      return;
+    }
+    else if (act === "copy-path") {
+      const ok = await copyText(task.save_dir || "");
+      toast(ok ? t("toast.copied") : t("toast.copy_failed"), !ok);
+      return;
+    }
+    else if (act === "open-origin") {
+      window.open(originUrl(task), "_blank");
+      return;
+    }
     else if (act === "delete") {
       if (!confirm(t("action.confirm_delete"))) return;
       await api("DELETE", `/api/tasks/${id}`);
@@ -462,7 +552,9 @@ function buildRows(targets) {
       <span class="row-size mark-bytes">${esc(fmtBytes(row.bytes_done || row.file_size || 0))}</span>
       <span class="row-size mark-speed">${row.speed ? esc(fmtSpeed(row.speed)) + "/s" : ""}</span>
       ${row.status === "failed" ? `<button class="btn ghost small" data-retry="${row.id}">${esc(t("action.retry"))}</button>` : ""}
+      ${row.file_path ? `<button class="btn ghost small" data-copy="${esc(row.file_path)}">${esc(t("action.copy_path"))}</button>` : ""}
       ${row.file_path ? `<button class="btn ghost small" data-reveal="${esc(row.file_path)}">${esc(t("action.reveal"))}</button>` : ""}
+      ${row.bvid ? `<button class="btn ghost small" data-video="${esc(row.bvid)}" data-page="${row.page_no || 1}">${esc(t("action.open_origin"))}</button>` : ""}
       ${row.error ? `<span class="row-error" title="${esc(row.error)}">!</span>` : ""}
     </div>`).join("");
   bindRowButtons();
@@ -490,6 +582,19 @@ function bindRowButtons() {
   });
   rowsEl.querySelectorAll("[data-reveal]").forEach((btn) => {
     btn.onclick = () => revealPath(btn.dataset.reveal, true);
+  });
+  rowsEl.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.onclick = async () => {
+      const ok = await copyText(btn.dataset.copy);
+      toast(ok ? t("toast.copied") : t("toast.copy_failed"), !ok);
+    };
+  });
+  rowsEl.querySelectorAll("[data-video]").forEach((btn) => {
+    btn.onclick = () => {
+      const page = parseInt(btn.dataset.page, 10) || 1;
+      const url = `https://www.bilibili.com/video/${btn.dataset.video}` + (page > 1 ? `?p=${page}` : "");
+      window.open(url, "_blank");
+    };
   });
 }
 
