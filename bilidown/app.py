@@ -60,6 +60,8 @@ class AppController:
             await site.start()
         except OSError:
             await self.runner.cleanup()
+            self.runner = web.AppRunner(self.app)
+            await self.runner.setup()
             site = web.TCPSite(self.runner, host, 0)
             await site.start()
         actual = self.runner.addresses[0][1] if self.runner.addresses else port
