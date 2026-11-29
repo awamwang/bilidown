@@ -389,7 +389,7 @@ class Engine:
             self.resume_task(task.id)
         self.emit("engine", {"action": "resume_all"})
 
-    def delete_task(self, task_id: str) -> None:
+    def delete_task(self, task_id: str, with_files: bool = False) -> None:
         task = self.repo.get_task(task_id)
         rows = self.repo.list_targets(task_id)
         for row in rows:
@@ -397,8 +397,35 @@ class Engine:
                 self.stop_events[row.id].set()
         if task is not None:
             self._clean_task_temp_files(task, rows)
+            if with_files:
+                self._delete_task_files(task, rows)
         self.repo.delete_task(task_id)
         self.emit("task", {"task_id": task_id, "action": "delete"})
+
+    def _delete_task_files(self, task: Task, rows: list[DownloadTarget]) -> int:
+        """with_files 删除：清掉行的成品文件；任务自己的保存目录空了就一并移除。
+
+        只删除行 file_path 指向的成品，不递归删目录；共享目录只在完全为空时 rmdir。
+        """
+        removed = 0
+        for row in rows:
+            if not row.file_path:
+                continue
+            try:
+                p = Path(row.file_path)
+                if p.is_file():
+                    p.unlink(missing_ok=True)
+                    removed += 1
+            except OSError:
+                pass
+        try:
+            sd = Path(task.save_dir)
+            if sd.is_dir() and not any(sd.iterdir()):
+                sd.rmdir()
+                removed += 1
+        except (OSError, ValueError):
+            pass
+        return removed
 
     def _clean_task_temp_files(self, task: Task, rows: list[DownloadTarget]) -> int:
         """删除行级下载临时文件（.{stem}.{row_id}.* 的 .part 断点与分轨中间件）。

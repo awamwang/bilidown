@@ -441,6 +441,30 @@ function renderTasks() {
   });
 }
 
+let confirmResolve = null;
+
+function askConfirm(msg, opts) {
+  const withFiles = !!(opts && opts.files);
+  return new Promise((resolve) => {
+    const dlg = $("#dlg-confirm");
+    const chk = $("#confirm-files");
+    $("#confirm-msg").textContent = msg;
+    $("#confirm-files-wrap").classList.toggle("hidden", !withFiles);
+    chk.checked = false;
+    confirmResolve = (val) => {
+      confirmResolve = null;
+      dlg.close();
+      resolve(val);
+    };
+    dlg.onclose = () => {
+      if (confirmResolve) confirmResolve(false);
+    };
+    $("#btn-confirm-ok").onclick = () => confirmResolve && confirmResolve(chk.checked ? "files" : true);
+    $("#btn-confirm-cancel").onclick = () => confirmResolve && confirmResolve(false);
+    dlg.showModal();
+  });
+}
+
 async function taskAction(id, act, btn) {
   const task = S.tasks.find((x) => x.id === id);
   try {
@@ -472,8 +496,9 @@ async function taskAction(id, act, btn) {
       return;
     }
     else if (act === "delete") {
-      if (!confirm(t("action.confirm_delete"))) return;
-      await api("DELETE", `/api/tasks/${id}`);
+      const choice = await askConfirm(t("action.confirm_delete"), { files: true });
+      if (!choice) return;
+      await api("DELETE", `/api/tasks/${id}${choice === "files" ? "?with_files=1" : ""}`);
       toast(t("toast.deleted"));
     } else if (act === "rows") { openRows(id); return; }
     else if (act === "open-dir") { revealPath(task.save_dir, false); return; }

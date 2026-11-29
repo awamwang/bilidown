@@ -141,6 +141,20 @@
   </div>
 </dialog>
 
+<dialog id="dlg-confirm" class="dlg dlg-sm">
+  <div class="dlg-body">
+    <p id="confirm-msg" class="confirm-msg"></p>
+    <label id="confirm-files-wrap" class="confirm-check hidden">
+      <input type="checkbox" id="confirm-files">
+      <span data-i18n="confirm.delete_files"></span>
+    </label>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn ghost" id="btn-confirm-cancel" data-i18n="action.cancel"></button>
+    <button class="btn danger" id="btn-confirm-ok" data-i18n="action.confirm_ok"></button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast hidden"></div>
 <script src="/static/app.js"></script>
 </body>

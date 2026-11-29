@@ -279,3 +279,39 @@ def test_delete_task_cleans_part_files(tmp_path) -> None:
     assert keep.exists()
     assert engine.repo.get_task("t1") is None
 
+
+def test_delete_task_with_files(tmp_path) -> None:
+    """(P1-3) with_files 删除连成品文件一起删，目录空了移除。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    engine.repo.add_task(make_task(save_dir=str(dl)))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    row = engine.repo.list_targets("t1")[0]
+    f = dl / "P1_demo.mp4"
+    f.write_bytes(b"final")
+    engine.repo.set_target_fields(row.id, {"file_path": str(f), "status": ROW_DONE, "file_size": 5})
+    engine.delete_task("t1", with_files=True)
+    assert not f.exists()
+    assert not dl.exists()
+    assert engine.repo.get_task("t1") is None
+
+
+def test_delete_task_keeps_files_by_default(tmp_path) -> None:
+    """(P1-3) 默认删除保留成品文件与目录。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    engine.repo.add_task(make_task(save_dir=str(dl)))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    row = engine.repo.list_targets("t1")[0]
+    f = dl / "P1_demo.mp4"
+    f.write_bytes(b"final")
+    engine.repo.set_target_fields(row.id, {"file_path": str(f), "status": ROW_DONE, "file_size": 5})
+    engine.delete_task("t1")
+    assert f.exists()
+    assert dl.exists()
+    assert engine.repo.get_task("t1") is None
+

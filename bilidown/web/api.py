@@ -169,7 +169,8 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         task_id = request.match_info["task_id"]
         if not ctx.repo.get_task(task_id):
             return json_error("task not found", status=404)
-        ctx.engine.delete_task(task_id)
+        with_files = request.query.get("with_files") == "1"
+        ctx.engine.delete_task(task_id, with_files=with_files)
         return web.json_response({"ok": True})
 
     @rt.post("/api/tasks/{task_id}/pause")
