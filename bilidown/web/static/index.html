@@ -157,6 +157,45 @@
   </div>
 </dialog>
 
+<dialog id="dlg-edit" class="dlg">
+  <div class="dlg-head">
+    <span data-i18n="edit.title"></span>
+    <button class="icon-btn dlg-close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <label class="full"><span data-i18n="edit.task_title"></span><input id="ed-title" class="input"></label>
+    <label class="full"><span data-i18n="settings.save_dir"></span><input id="ed-save-dir" class="input"></label>
+    <div class="disk-info" id="ed-disk"></div>
+    <p class="edit-hint" id="ed-files-stay"></p>
+    <div class="grid2">
+      <label class="full"><span data-i18n="edit.naming_template"></span><input id="ed-naming" class="input"></label>
+      <div class="tpl-preview full" id="ed-naming-preview"></div>
+      <label><span data-i18n="dialog.quality"></span>
+        <select id="ed-quality" class="input">
+          <option value="max" data-i18n="dialog.quality_max"></option>
+        </select>
+      </label>
+      <label><span data-i18n="settings.codec"></span>
+        <select id="ed-codec" class="input"></select>
+      </label>
+      <label><span data-i18n="dialog.audio_format"></span>
+        <select id="ed-audio-format" class="input">
+          <option value="m4a">m4a</option>
+          <option value="mp3">mp3</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="ed-audio-only"><span data-i18n="dialog.audio_only"></span></label>
+      <label class="check"><input type="checkbox" id="ed-cover"><span data-i18n="dialog.attach_cover"></span></label>
+      <label class="check"><input type="checkbox" id="ed-danmaku"><span data-i18n="dialog.attach_danmaku"></span></label>
+      <label class="check"><input type="checkbox" id="ed-subtitle"><span data-i18n="dialog.attach_subtitle"></span></label>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn ghost dlg-close" data-i18n="action.cancel"></button>
+    <button class="btn primary" id="btn-edit-save"></button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast hidden"></div>
 <script src="/static/app.js"></script>
 </body>

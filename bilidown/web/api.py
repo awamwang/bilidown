@@ -188,6 +188,21 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         ctx.engine.retry_task(request.match_info["task_id"])
         return web.json_response({"ok": True})
 
+    @rt.patch("/api/tasks/{task_id}")
+    async def edit_task(request: web.Request) -> web.Response:
+        task_id = request.match_info["task_id"]
+        try:
+            body = await read_json(request)
+        except ValueError as exc:
+            return json_error(str(exc))
+        if not isinstance(body, dict):
+            return json_error("body must be an object")
+        task = ctx.engine.edit_task(task_id, body)
+        if task is None:
+            return json_error("task not found", status=404)
+        snapshot = ctx.engine.task_snapshot(task)
+        return web.json_response({"ok": True, "task": snapshot})
+
     @rt.get("/api/tasks/{task_id}/targets")
     async def list_targets(request: web.Request) -> web.Response:
         task_id = request.match_info["task_id"]

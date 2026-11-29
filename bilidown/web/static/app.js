@@ -147,6 +147,7 @@ function applyStaticI18n() {
   $("#btn-load-uploads").textContent = t("sources.load");
   $("#btn-enqueue-selected").textContent = t("sources.enqueue_selected");
   $("#btn-save-settings").textContent = t("action.save");
+  $("#btn-edit-save").textContent = t("action.save");
   $("#empty-state").textContent = t("task.empty");
   $("#dlg-rows-title").textContent = t("row.title");
   $("#btn-theme").setAttribute("aria-label", t("nav.theme"));
@@ -227,6 +228,12 @@ function bindDialogs() {
   $("#btn-preview-none").onclick = () => setPreviewChecks(false);
   $("#btn-enqueue").onclick = submitNewTask;
 bindDiskInfo($("#in-save-dir"), $("#new-disk"));
+$("#btn-edit-save").onclick = submitEdit;
+bindDiskInfo($("#ed-save-dir"), $("#ed-disk"));
+$("#ed-naming").addEventListener("input", () => {
+  if (namingPreviewTimer) clearTimeout(namingPreviewTimer);
+  namingPreviewTimer = setTimeout(updateEditNamingPreview, 250);
+});
   $("#btn-save-settings").onclick = saveSettings;
   $("#btn-cookie-import").onclick = importCookie;
   $("#btn-load-uploads").onclick = () => loadUploads(0);
@@ -386,6 +393,7 @@ function renderTasks() {
       actions.push(`<button class="btn ghost small" data-act="retry">${esc(t("action.retry"))}</button>`);
     }
     actions.push(`<button class="btn ghost small" data-act="rows">${esc(t("action.rows"))} (${total})</button>`);
+    actions.push(`<button class="btn ghost small" data-act="edit">${esc(t("action.edit"))}</button>`);
     if (task.save_dir) {
       actions.push(`<button class="btn ghost small" data-act="copy-path">${esc(t("action.copy_path"))}</button>`);
       actions.push(`<button class="btn ghost small" data-act="open-dir">${esc(t("action.open_dir"))}</button>`);
@@ -472,6 +480,7 @@ async function taskAction(id, act, btn) {
     if (act === "pause") { await api("POST", `/api/tasks/${id}/pause`); toast(t("toast.paused")); }
     else if (act === "resume") { await api("POST", `/api/tasks/${id}/resume`); $("#risk-banner").classList.add("hidden"); toast(t("toast.resumed")); }
     else if (act === "retry") { await api("POST", `/api/tasks/${id}/retry`); toast(t("toast.retried")); }
+    else if (act === "edit") { openEditDialog(id); return; }
     else if (act === "toggle-details") {
       const card = btn.closest(".task");
       const det = card.querySelector(".task-details");
@@ -805,13 +814,77 @@ function fmtDuration(sec) {
   return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
 }
 
-function fmtBytes(n) {
-  n = Number(n) || 0;
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
-  const text = i === 0 || n >= 100 ? String(Math.round(n)) : n.toFixed(1);
-  return `${text} ${units[i]}`;
+let editingTaskId = null;
+let namingPreviewTimer = null;
+
+async function updateEditNamingPreview() {
+  const input = $("#ed-naming");
+  const out = $("#ed-naming-preview");
+  if (!input.value.trim()) {
+    out.textContent = t("edit.naming_default");
+    return;
+  }
+  try {
+    const r = await api("POST", "/api/naming/preview", { template: input.value });
+    if (out) out.textContent = r.preview || "\u00a0";
+  } catch (e) {
+    if (out) out.textContent = t("common.error", { reason: e.message });
+  }
+}
+
+function openEditDialog(taskId) {
+  const task = S.tasks.find((x) => x.id === taskId);
+  if (!task) return;
+  editingTaskId = taskId;
+  const q = $("#ed-quality");
+  q.innerHTML = `<option value="max">${esc(t("dialog.quality_max"))}</option>` +
+    S.qualityOptions.map((v) => `<option value="${v}">${esc(t("quality." + v))}</option>`).join("");
+  q.value = String(task.quality || "max");
+  if (q.selectedIndex < 0) q.value = "max";
+  $("#ed-title").value = task.title || "";
+  const dir = $("#ed-save-dir");
+  dir.value = task.save_dir || "";
+  dir.dispatchEvent(new Event("input"));
+  $("#ed-naming").value = task.naming_template || "";
+  $("#ed-codec").value = ["avc", "hevc", "av1"].includes(task.codec) ? task.codec : "avc";
+  $("#ed-audio-format").value = ["m4a", "mp3"].includes(task.audio_format) ? task.audio_format : "m4a";
+  $("#ed-audio-only").checked = !!task.audio_only;
+  $("#ed-cover").checked = task.attach_cover !== false;
+  $("#ed-danmaku").checked = task.attach_danmaku !== false;
+  $("#ed-subtitle").checked = task.attach_subtitle !== false;
+  const doneCount = (task.counts && task.counts.done) || 0;
+  const hint = $("#ed-files-stay");
+  hint.classList.toggle("hidden", doneCount === 0);
+  hint.textContent = t("edit.files_stay", { n: doneCount });
+  updateEditNamingPreview();
+  $("#dlg-edit").showModal();
+}
+
+async function submitEdit() {
+  if (!editingTaskId) return;
+  const btn = $("#btn-edit-save");
+  btn.disabled = true;
+  try {
+    await api("PATCH", `/api/tasks/${editingTaskId}`, {
+      title: $("#ed-title").value.trim(),
+      save_dir: $("#ed-save-dir").value.trim(),
+      naming_template: $("#ed-naming").value,
+      quality: $("#ed-quality").value,
+      codec: $("#ed-codec").value,
+      audio_only: $("#ed-audio-only").checked,
+      audio_format: $("#ed-audio-format").value,
+      attach_cover: $("#ed-cover").checked,
+      attach_danmaku: $("#ed-danmaku").checked,
+      attach_subtitle: $("#ed-subtitle").checked,
+    });
+    toast(t("toast.task_updated"));
+    $("#dlg-edit").close();
+    refreshTasks();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function bindDiskInfo(inputEl, outEl) {

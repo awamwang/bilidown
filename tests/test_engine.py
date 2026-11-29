@@ -381,3 +381,56 @@ def test_enqueue_batch_keeps_existing_by_default(tmp_path) -> None:
     assert result.skipped == 0
     assert result.added == 2
 
+
+def test_edit_task_updates_whitelisted_fields(tmp_path) -> None:
+    """(P2-4) 编辑任务：白名单字段更新并持久化，推送 updated 事件。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "old")))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    updated = engine.edit_task("t1", {
+        "title": "新标题",
+        "save_dir": str(tmp_path / "new"),
+        "naming_template": "{title}/P{page:02d}.mp4",
+        "quality": "80",
+        "codec": "hevc",
+        "audio_only": True,
+        "audio_format": "mp3",
+        "attach_danmaku": False,
+    })
+    assert updated is not None
+    assert updated.title == "新标题"
+    assert updated.save_dir == str(tmp_path / "new")
+    assert updated.naming_template == "{title}/P{page:02d}.mp4"
+    assert updated.quality == "80"
+    assert updated.codec == "hevc"
+    assert updated.audio_only is True
+    assert updated.audio_format == "mp3"
+    assert updated.attach_danmaku is False
+    reread = engine.repo.get_task("t1")
+    assert reread.title == "新标题"
+    assert reread.save_dir == str(tmp_path / "new")
+    assert ("task", {"task_id": "t1", "action": "updated"}) in events
+
+
+def test_edit_task_ignores_unknown_and_empty(tmp_path) -> None:
+    """(P2-4) 编辑任务：来源字段/未知键被忽略，空标题与空目录保持原值。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "old")))
+    updated = engine.edit_task("t1", {
+        "root_key": "BV1hacker",
+        "kind": "bangumi",
+        "title": "   ",
+        "save_dir": "",
+        "no_such_field": 1,
+        "attach_cover": False,
+    })
+    assert updated is not None
+    assert updated.root_key == "BV1test00000"
+    assert updated.kind == "video"
+    assert updated.title == "demo"
+    assert updated.save_dir == str(tmp_path / "old")
+    assert updated.attach_cover is False
+    assert engine.edit_task("missing", {"title": "x"}) is None
+

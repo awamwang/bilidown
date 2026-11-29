@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields as dataclass_fields
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -402,6 +402,55 @@ class Engine:
             self.resume_task(task.id)
         self.emit("engine", {"action": "resume_all"})
 
+    EDITABLE_TASK_FIELDS = frozenset({
+        "title",
+        "save_dir",
+        "naming_template",
+        "quality",
+        "codec",
+        "audio_only",
+        "audio_format",
+        "attach_cover",
+        "attach_danmaku",
+        "attach_subtitle",
+    })
+
+    def edit_task(self, task_id: str, patch: dict[str, Any]) -> Optional[Task]:
+        """编辑任务：只改对未来还成立的字段（白名单），返回更新后的任务。
+
+        已完成/进行中的行不受影响：save_dir 与命名模板只对之后开始的下载生效，
+        已下载文件保留在原目录。来源（root_key/kind）与行集合不可改。
+        """
+        task = self.repo.get_task(task_id)
+        if task is None:
+            return None
+        fields: dict[str, Any] = {}
+        current: dict[str, Any] = {
+            f.name: getattr(task, f.name)
+            for f in dataclass_fields(Task)
+        }
+        for key, value in patch.items():
+            if key not in self.EDITABLE_TASK_FIELDS:
+                continue
+            ref = current.get(key)
+            if isinstance(ref, bool):
+                fields[key] = bool(value)
+            elif isinstance(ref, int):
+                try:
+                    fields[key] = int(value)
+                except (TypeError, ValueError):
+                    continue
+            else:
+                text = str(value or "")
+                if key in ("title", "save_dir") and not text.strip():
+                    continue
+                fields[key] = text
+        if not fields:
+            return task
+        self.repo.update_task_fields(task_id, fields)
+        self.emit("task", {"task_id": task_id, "action": "updated"})
+        return self.repo.get_task(task_id)
+
     def delete_task(self, task_id: str, with_files: bool = False) -> None:
         task = self.repo.get_task(task_id)
         rows = self.repo.list_targets(task_id)
@@ -511,6 +560,11 @@ class Engine:
             "quality": task.quality,
             "codec": task.codec,
             "audio_only": task.audio_only,
+            "audio_format": task.audio_format,
+            "naming_template": task.naming_template,
+            "attach_cover": task.attach_cover,
+            "attach_danmaku": task.attach_danmaku,
+            "attach_subtitle": task.attach_subtitle,
             "status": status,
             "counts": counts,
             "done_bytes": done_bytes,
