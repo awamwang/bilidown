@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiliDown</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">B</span><span>BiliDown</span><span class="sub" id="subtitle"></span></div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btn-new"></button>
+    <button class="btn ghost" id="btn-sources"></button>
+    <button class="btn ghost" id="btn-settings"></button>
+    <button class="btn ghost" id="btn-login"></button>
+  </div>
+</header>
+<main id="main">
+  <div id="risk-banner" class="banner hidden"></div>
+  <div id="task-list" class="task-list"></div>
+  <div id="empty-state" class="empty hidden"></div>
+</main>
+
+<dialog id="dlg-new" class="dlg">
+  <div class="dlg-head"><span id="dlg-new-title"></span><button class="icon-btn dlg-close">&times;</button></div>
+  <div class="dlg-body">
+    <input id="in-url" class="input" placeholder="">
+    <div id="preview-area" class="preview hidden">
+      <div id="preview-meta" class="preview-meta"></div>
+      <div id="preview-selectbar" class="selectbar hidden">
+        <span id="preview-count" class="meta-inline"></span>
+        <button class="btn ghost small" id="btn-preview-all" data-i18n="dialog.select_all"></button>
+        <button class="btn ghost small" id="btn-preview-none" data-i18n="dialog.select_none"></button>
+      </div>
+      <div id="preview-items" class="pick-list"></div>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="dialog.quality"></span>
+        <select id="in-quality" class="input"></select>
+      </label>
+      <label><span data-i18n="dialog.audio_format"></span>
+        <select id="in-audio-format" class="input">
+          <option value="m4a">m4a</option>
+          <option value="mp3">mp3</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="in-audio-only"><span data-i18n="dialog.audio_only"></span></label>
+      <label class="check"><input type="checkbox" id="in-cover" checked><span data-i18n="dialog.attach_cover"></span></label>
+      <label class="check"><input type="checkbox" id="in-danmaku" checked><span data-i18n="dialog.attach_danmaku"></span></label>
+      <label class="check"><input type="checkbox" id="in-subtitle" checked><span data-i18n="dialog.attach_subtitle"></span></label>
+    </div>
+    <label class="full"><span data-i18n="dialog.save_dir"></span><input id="in-save-dir" class="input"></label>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="btn-enqueue"></button>
+    <button class="btn ghost dlg-close" data-i18n="action.cancel"></button>
+  </div>
+</dialog>
+
+<dialog id="dlg-rows" class="dlg dlg-wide">
+  <div class="dlg-head"><span id="dlg-rows-title"></span><button class="icon-btn dlg-close">&times;</button></div>
+  <div class="dlg-body"><div id="rows-list" class="rows-list"></div></div>
+</dialog>
+
+<dialog id="dlg-sources" class="dlg dlg-wide">
+  <div class="dlg-head"><span data-i18n="nav.sources"></span><button class="icon-btn dlg-close">&times;</button></div>
+  <div class="dlg-body">
+    <div class="tabs" id="sources-tabs">
+      <div class="tab" data-tab="fav" data-i18n="sources.fav"></div>
+      <div class="tab" data-tab="uploads" data-i18n="sources.uploads"></div>
+    </div>
+    <div id="sources-fav" class="sources-panel">
+      <div id="fav-hint" class="meta hidden"></div>
+      <div id="fav-folders" class="chip-row"></div>
+      <div id="fav-items" class="pick-list"></div>
+    </div>
+    <div id="sources-uploads" class="sources-panel hidden">
+      <div class="row-flex">
+        <input id="in-mid" class="input">
+        <button class="btn ghost" id="btn-load-uploads"></button>
+      </div>
+      <div id="uploads-items" class="pick-list"></div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span id="sources-count" class="meta-inline"></span>
+    <button class="btn" id="btn-enqueue-selected"></button>
+    <button class="btn ghost dlg-close" data-i18n="action.close"></button>
+  </div>
+</dialog>
+
+<dialog id="dlg-settings" class="dlg dlg-wide">
+  <div class="dlg-head"><span data-i18n="nav.settings"></span><button class="icon-btn dlg-close">&times;</button></div>
+  <div class="dlg-body">
+    <div class="tabs" id="settings-tabs"></div>
+    <div id="settings-pages"></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="btn-save-settings"></button>
+    <button class="btn ghost dlg-close" data-i18n="action.close"></button>
+  </div>
+</dialog>
+
+<dialog id="dlg-login" class="dlg">
+  <div class="dlg-head"><span data-i18n="nav.login"></span><button class="icon-btn dlg-close">&times;</button></div>
+  <div class="dlg-body">
+    <div id="login-qr-area">
+      <div class="qr-tip" data-i18n="login.qr_tip"></div>
+      <div id="qr-box" class="qr-box"></div>
+      <div id="qr-status" class="qr-status"></div>
+    </div>
+    <div class="login-divider"><span>Cookie</span></div>
+    <textarea id="in-cookie" class="input" rows="3"></textarea>
+    <button class="btn ghost full" id="btn-cookie-import" data-i18n="login.cookie"></button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

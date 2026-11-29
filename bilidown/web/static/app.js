@@ -1,0 +1,794 @@
+"use strict";
+
+const S = {
+  strings: {},
+  tasks: [],
+  auth: null,
+  settings: null,
+  ws: null,
+  pollTimer: null,
+  preview: null,
+  previewUrl: "",
+  fav: { folders: [], folderId: 0, pn: 1, total: 0, bvids: [] },
+  uploads: { mid: 0, pn: 1, total: 0, bvids: [] },
+  qualityOptions: [127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16],
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+function t(key, vars) {
+  let s = S.strings[key] || key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll("{" + k + "}", v);
+  return s;
+}
+
+function fmtBytes(n) {
+  if (!n || n < 0) return "0 B";
+  const units = ["B", "KiB", "MiB", "GiB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return n.toFixed(n >= 100 || i === 0 ? 0 : 1) + " " + units[i];
+}
+
+function fmtSpeed(n) { return fmtBytes(n); }
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const resp = await fetch(path, opts);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.error || resp.statusText);
+  return data;
+}
+
+function toast(msg, isError) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.toggle("error", !!isError);
+  el.classList.remove("hidden");
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+async function init() {
+  const i18n = await api("GET", "/api/i18n");
+  S.strings = i18n.strings;
+  S.settings = await api("GET", "/api/settings");
+  applyStaticI18n();
+  bindDialogs();
+  bindTopbar();
+  await refreshAuth();
+  await refreshTasks();
+  connectWs();
+  S.pollTimer = setInterval(refreshTasks, 2000);
+}
+
+function applyStaticI18n() {
+  $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  $("#subtitle").textContent = t("app.subtitle");
+  $("#btn-new").textContent = t("nav.new");
+  $("#btn-sources").textContent = t("nav.sources");
+  $("#btn-settings").textContent = t("nav.settings");
+  $("#dlg-new-title").textContent = t("nav.new");
+  $("#in-url").placeholder = t("dialog.url_placeholder");
+  $("#in-mid").placeholder = t("sources.mid_placeholder");
+  $("#btn-enqueue").textContent = t("dialog.enqueue");
+  $("#btn-load-uploads").textContent = t("sources.load");
+  $("#btn-enqueue-selected").textContent = t("sources.enqueue_selected");
+  $("#btn-save-settings").textContent = t("action.save");
+  $("#empty-state").textContent = t("task.empty");
+  $("#dlg-rows-title").textContent = t("row.title");
+}
+
+function bindTopbar() {
+  $("#btn-new").onclick = () => openNewDialog();
+  $("#btn-sources").onclick = () => openSources();
+  $("#btn-settings").onclick = () => openSettings();
+  $("#btn-login").onclick = () => openLogin();
+}
+
+function bindDialogs() {
+  $$(".dlg-close").forEach((btn) => {
+    btn.onclick = () => btn.closest("dialog").close();
+  });
+  $("#in-url").addEventListener("input", schedulePreview);
+  $("#in-url").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); doPreview(); }
+  });
+  $("#btn-preview-all").onclick = () => setPreviewChecks(true);
+  $("#btn-preview-none").onclick = () => setPreviewChecks(false);
+  $("#btn-enqueue").onclick = submitNewTask;
+  $("#btn-save-settings").onclick = saveSettings;
+  $("#btn-cookie-import").onclick = importCookie;
+  $("#btn-load-uploads").onclick = () => loadUploads(0);
+  $("#in-mid").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); loadUploads(0); }
+  });
+  $("#btn-enqueue-selected").onclick = enqueueSelected;
+  $("#preview-items").addEventListener("change", updatePreviewCount);
+  $("#fav-items").addEventListener("change", updateSourcesCount);
+  $("#uploads-items").addEventListener("change", updateSourcesCount);
+  $$("#sources-tabs .tab").forEach((tab) => {
+    tab.onclick = () => switchSourceTab(tab.dataset.tab);
+  });
+}
+
+function connectWs() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(proto + "//" + location.host + "/ws");
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      handleEvent(msg);
+    } catch (e) { /* ignore */ }
+  };
+  ws.onclose = () => setTimeout(connectWs, 2000);
+  S.ws = ws;
+}
+
+function handleEvent(msg) {
+  if (msg.type === "risk_control") {
+    $("#risk-banner").textContent = t("risk.paused");
+    $("#risk-banner").classList.remove("hidden");
+    refreshTasks();
+  } else if (msg.type === "auth") {
+    refreshAuth();
+  } else if (msg.type === "clipboard") {
+    if (!$("#dlg-new").open && msg.data && msg.data.url) {
+      openNewDialog(msg.data.url);
+      toast(t("toast.clipboard_detected"));
+    }
+  } else if (msg.type === "task" || msg.type === "row" || msg.type === "tasks") {
+    refreshTasks();
+  }
+}
+
+async function refreshAuth() {
+  try {
+    S.auth = await api("GET", "/api/auth/status");
+    const btn = $("#btn-login");
+    if (S.auth.logged_in) {
+      btn.textContent = S.auth.uname + (S.auth.vip ? " " + t("login.vip") : "");
+    } else {
+      btn.textContent = t("login.guest");
+    }
+    btn.title = S.auth.guest_tip || "";
+  } catch (e) { /* ignore */ }
+}
+
+async function refreshTasks() {
+  try {
+    const data = await api("GET", "/api/tasks");
+    S.tasks = data.tasks;
+    renderTasks();
+  } catch (e) { /* ignore */ }
+}
+
+function statusBadge(status) {
+  return `<span class="badge ${esc(status)}">${esc(t("status." + status))}</span>`;
+}
+
+function renderTasks() {
+  const list = $("#task-list");
+  const empty = $("#empty-state");
+  if (!S.tasks.length) {
+    list.innerHTML = "";
+    empty.classList.remove("hidden");
+    return;
+  }
+  empty.classList.add("hidden");
+  const riskPaused = !$("#risk-banner").classList.contains("hidden");
+  list.innerHTML = S.tasks.map((task) => {
+    const c = task.counts || {};
+    const total = c.total || 0;
+    const done = c.done || 0;
+    const failed = c.failed || 0;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const barCls = task.status === "done" ? "done" : (failed && task.status === "failed" ? "failed" : "");
+    const cover = task.cover
+      ? `<img class="task-cover" loading="lazy" src="${esc(task.cover)}" onerror="this.style.display='none'">`
+      : `<div class="task-cover placeholder">${esc(t("dialog.attach_cover"))}</div>`;
+    const actions = [];
+    if (task.status === "downloading" || task.status === "queued" || task.status === "merging") {
+      actions.push(`<button class="btn ghost small" data-act="pause">${esc(t("action.pause"))}</button>`);
+    }
+    if (task.status === "paused" || (riskPaused && task.status !== "done")) {
+      actions.push(`<button class="btn ghost small" data-act="resume">${esc(t("action.resume"))}</button>`);
+    }
+    if (failed) {
+      actions.push(`<button class="btn ghost small" data-act="retry">${esc(t("action.retry"))}</button>`);
+    }
+    actions.push(`<button class="btn ghost small" data-act="rows">${esc(t("action.rows"))} (${total})</button>`);
+    actions.push(`<button class="btn danger small" data-act="delete">${esc(t("action.delete"))}</button>`);
+    return `
+    <div class="task" data-id="${esc(task.id)}">
+      <div class="task-top">
+        ${cover}
+        <div class="task-main">
+          <div class="task-title">${esc(task.title)} ${statusBadge(task.status)}</div>
+          <div class="task-sub">
+            <a href="https://space.bilibili.com/${task.up_mid}" target="_blank">${esc(task.up_name)}</a>
+            ${task.audio_only ? " · " + esc(t("dialog.audio_only")) : ""}
+            · ${esc(t("task.rows", { done, total }))}
+            ${task.speed ? " · " + esc(fmtSpeed(task.speed) + "/s") : ""}
+          </div>
+          <div class="progress ${barCls}"><i style="width:${pct}%"></i></div>
+          <div class="task-stats">
+            <span>${esc(fmtBytes(task.done_bytes + task.active_bytes))}</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="task-actions">${actions.join("")}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  $$("#task-list .task").forEach((el) => {
+    const id = el.dataset.id;
+    el.querySelectorAll("[data-act]").forEach((btn) => {
+      btn.onclick = () => taskAction(id, btn.dataset.act);
+    });
+  });
+}
+
+async function taskAction(id, act) {
+  const task = S.tasks.find((x) => x.id === id);
+  try {
+    if (act === "pause") { await api("POST", `/api/tasks/${id}/pause`); toast(t("toast.paused")); }
+    else if (act === "resume") { await api("POST", `/api/tasks/${id}/resume`); $("#risk-banner").classList.add("hidden"); toast(t("toast.resumed")); }
+    else if (act === "retry") { await api("POST", `/api/tasks/${id}/retry`); toast(t("toast.retried")); }
+    else if (act === "delete") {
+      if (!confirm(t("action.confirm_delete"))) return;
+      await api("DELETE", `/api/tasks/${id}`);
+      toast(t("toast.deleted"));
+    } else if (act === "rows") { openRows(id); return; }
+    refreshTasks();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  }
+}
+
+async function openRows(taskId) {
+  const task = S.tasks.find((x) => x.id === taskId);
+  const data = await api("GET", `/api/tasks/${taskId}/targets`);
+  const rowsEl = $("#rows-list");
+  rowsEl.innerHTML = data.targets.map((row) => `
+    <div class="row-item">
+      <span>${statusBadge(row.status)}</span>
+      <span class="row-name" title="${esc(row.file_path || "")}">
+        ${esc(row.part && row.part !== row.title ? row.part : row.title)}${row.page_no > 1 ? "" : ""}
+      </span>
+      <span class="row-size">${row.bytes_done ? esc(fmtBytes(row.bytes_done)) : esc(fmtBytes(row.file_size))}</span>
+      ${row.speed ? `<span class="row-size">${esc(fmtSpeed(row.speed))}/s</span>` : ""}
+      ${row.status === "failed" ? `<button class="btn ghost small" data-retry="${row.id}">${esc(t("action.retry"))}</button>` : ""}
+      ${row.error ? `<span class="row-error" title="${esc(row.error)}">!</span>` : ""}
+    </div>`).join("");
+  rowsEl.querySelectorAll("[data-retry]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("POST", `/api/targets/${btn.dataset.retry}/retry`);
+      openRows(taskId);
+    };
+  });
+  $("#dlg-rows").showModal();
+}
+
+let previewTimer = null;
+
+function openNewDialog(prefillUrl) {
+  const q = $("#in-quality");
+  q.innerHTML = `<option value="max">${esc(t("dialog.quality_max"))}</option>` +
+    S.qualityOptions.map((v) => `<option value="${v}">${esc(t("quality." + v))}</option>`).join("");
+  q.value = "max";
+  $("#in-url").value = prefillUrl || "";
+  $("#in-save-dir").value = S.settings.save_dir || "";
+  $("#in-audio-format").value = S.settings.audio_format || "m4a";
+  $("#in-audio-only").checked = false;
+  $("#in-cover").checked = true;
+  $("#in-danmaku").checked = true;
+  $("#in-subtitle").checked = true;
+  S.preview = null;
+  S.previewUrl = "";
+  hidePreview();
+  $("#dlg-new").showModal();
+  $("#in-url").focus();
+  if (prefillUrl) doPreview();
+}
+
+function hidePreview() {
+  $("#preview-area").classList.add("hidden");
+  $("#preview-meta").innerHTML = "";
+  $("#preview-items").innerHTML = "";
+}
+
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(doPreview, 700);
+}
+
+async function doPreview() {
+  clearTimeout(previewTimer);
+  const url = $("#in-url").value.trim();
+  if (!url) { S.preview = null; S.previewUrl = ""; hidePreview(); return; }
+  if (S.preview && S.previewUrl === url) return;
+  try {
+    const data = await api("POST", "/api/preview", { url });
+    if ($("#in-url").value.trim() !== url) return;
+    S.preview = data;
+    S.previewUrl = url;
+    renderPreview();
+  } catch (e) {
+    S.preview = null;
+    S.previewUrl = "";
+    hidePreview();
+  }
+}
+
+function renderPreview() {
+  const p = S.preview;
+  if (!p) return;
+  const area = $("#preview-area");
+  if (p.kind === "favlist" || p.kind === "space" || p.kind === "unknown") {
+    hidePreview();
+    return;
+  }
+  const meta = $("#preview-meta");
+  meta.innerHTML = `
+    ${p.cover ? `<img class="preview-cover" src="${esc(p.cover)}" onerror="this.style.display='none'">` : ""}
+    <div class="preview-info">
+      <div class="preview-title">${esc(p.title)}</div>
+      <div class="preview-sub">${esc(p.up_name || "")}${p.duration ? " · " + esc(fmtDuration(p.duration)) : ""}</div>
+    </div>`;
+  const items = $("#preview-items");
+  if (p.multi && p.items && p.items.length > 1) {
+    $("#preview-selectbar").classList.remove("hidden");
+    items.innerHTML = p.items.map((it) => `
+      <label class="pick-item">
+        <input type="checkbox" data-key="${esc(it.key)}" checked>
+        <span class="pick-name">${esc(it.label)}</span>
+        <span class="pick-sub">${it.duration ? esc(fmtDuration(it.duration)) : ""}</span>
+      </label>`).join("");
+    if (p.kind === "video" && p.default_page > 0) {
+      items.querySelectorAll("input[data-key]").forEach((cb) => {
+        cb.checked = Number(cb.dataset.key) === p.default_page;
+      });
+    }
+  } else {
+    $("#preview-selectbar").classList.add("hidden");
+    items.innerHTML = "";
+  }
+  updatePreviewCount();
+  area.classList.remove("hidden");
+}
+
+function setPreviewChecks(on) {
+  $$("#preview-items input[data-key]").forEach((cb) => { cb.checked = on; });
+  updatePreviewCount();
+}
+
+function updatePreviewCount() {
+  const boxes = $$("#preview-items input[data-key]");
+  const checked = boxes.filter((cb) => cb.checked).length;
+  $("#preview-count").textContent = t("sources.selected", { n: checked, total: boxes.length });
+}
+
+function checkedPreviewKeys() {
+  return $$("#preview-items input[data-key]").filter((cb) => cb.checked)
+    .map((cb) => cb.dataset.key);
+}
+
+async function submitNewTask() {
+  const url = $("#in-url").value.trim();
+  if (!url) return;
+  const options = {
+    save_dir: $("#in-save-dir").value.trim() || undefined,
+    quality: $("#in-quality").value,
+    audio_only: $("#in-audio-only").checked,
+    audio_format: $("#in-audio-format").value,
+    cover: $("#in-cover").checked,
+    danmaku: $("#in-danmaku").checked,
+    subtitle: $("#in-subtitle").checked,
+  };
+  const selected = S.preview && S.previewUrl === url ? checkedPreviewKeys() : [];
+  const btn = $("#btn-enqueue");
+  btn.disabled = true;
+  try {
+    const result = await api("POST", "/api/enqueue", { url, options, selected });
+    toast(result.merged
+      ? t("toast.task_merged")
+      : t("toast.task_added", { added: result.added, dup: result.duplicate }));
+    $("#dlg-new").close();
+    refreshTasks();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+
+let sourceTab = "fav";
+
+function openSources() {
+  sourceTab = "fav";
+  S.fav = { folders: [], folderId: 0, pn: 1, total: 0, bvids: [] };
+  S.uploads = { mid: 0, pn: 1, total: 0, bvids: [] };
+  $("#fav-folders").innerHTML = "";
+  $("#fav-items").innerHTML = "";
+  $("#uploads-items").innerHTML = "";
+  $("#in-mid").value = "";
+  $("#sources-count").textContent = "";
+  switchSourceTab("fav");
+  $("#dlg-sources").showModal();
+  loadFavFolders();
+}
+
+function switchSourceTab(tab) {
+  sourceTab = tab;
+  $$("#sources-tabs .tab").forEach((el) =>
+    el.classList.toggle("active", el.dataset.tab === tab));
+  $("#sources-fav").classList.toggle("hidden", tab !== "fav");
+  $("#sources-uploads").classList.toggle("hidden", tab !== "uploads");
+  updateSourcesCount();
+}
+
+async function loadFavFolders() {
+  const hint = $("#fav-hint");
+  if (!S.auth || !S.auth.logged_in) {
+    hint.textContent = t("sources.fav_login_required");
+    hint.classList.remove("hidden");
+    return;
+  }
+  hint.classList.add("hidden");
+  try {
+    const data = await api("GET", "/api/fav/folders");
+    S.fav.folders = data.folders || [];
+    renderFavFolders();
+    if (S.fav.folders.length) loadFavItems(S.fav.folders[0].id);
+  } catch (e) {
+    hint.textContent = t("common.error", { reason: e.message });
+    hint.classList.remove("hidden");
+  }
+}
+
+function renderFavFolders() {
+  const el = $("#fav-folders");
+  el.innerHTML = S.fav.folders.map((f) =>
+    `<button class="chip ${f.id === S.fav.folderId ? "active" : ""}" data-fid="${f.id}">${esc(f.title)} (${f.media_count})</button>`).join("");
+  el.querySelectorAll(".chip").forEach((chip) => {
+    chip.onclick = () => loadFavItems(Number(chip.dataset.fid));
+  });
+}
+
+async function loadFavItems(folderId) {
+  S.fav.folderId = folderId;
+  S.fav.pn = 1;
+  S.fav.total = 0;
+  renderFavFolders();
+  $("#fav-items").innerHTML = `<div class="meta">${esc(t("common.loading"))}</div>`;
+  try {
+    const data = await api("GET", `/api/fav/list?media_id=${folderId}&pn=1`);
+    S.fav.total = data.total || 0;
+    S.fav.pn = 1;
+    renderPickList($("#fav-items"), (data.items || []).map((it) => ({
+      key: it.bvid,
+      label: it.title,
+      sub: `${it.upper_name || ""} · ${fmtDuration(it.duration)}`,
+      disabled: it.kind !== 2,
+    })), S.fav.pn, S.fav.total, loadMoreFav);
+    updateSourcesCount();
+  } catch (e) {
+    $("#fav-items").innerHTML = `<div class="meta">${esc(t("common.error", { reason: e.message }))}</div>`;
+  }
+}
+
+async function loadMoreFav() {
+  S.fav.pn += 1;
+  try {
+    const data = await api("GET", `/api/fav/list?media_id=${S.fav.folderId}&pn=${S.fav.pn}`);
+    appendPickList($("#fav-items"), (data.items || []).map((it) => ({
+      key: it.bvid,
+      label: it.title,
+      sub: `${it.upper_name || ""} · ${fmtDuration(it.duration)}`,
+      disabled: it.kind !== 2,
+    })), S.fav.pn, S.fav.total, loadMoreFav);
+    updateSourcesCount();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  }
+}
+
+async function loadUploads(reset) {
+  const mid = Number($("#in-mid").value.trim());
+  if (!mid) { toast(t("sources.mid_required"), true); return; }
+  if (reset === 0 || !S.uploads.mid || S.uploads.mid !== mid) {
+    S.uploads.mid = mid;
+    S.uploads.pn = 1;
+    S.uploads.total = 0;
+  }
+  const first = S.uploads.pn === 1;
+  const el = $("#uploads-items");
+  if (first) el.innerHTML = `<div class="meta">${esc(t("common.loading"))}</div>`;
+  try {
+    const data = await api("GET", `/api/uploads?mid=${mid}&pn=${S.uploads.pn}`);
+    S.uploads.total = data.total || 0;
+    const items = (data.items || []).map((it) => ({
+      key: it.bvid,
+      label: it.title,
+      sub: `${it.length || ""}${it.created ? " · " + new Date(it.created * 1000).toISOString().slice(0, 10) : ""}`,
+    }));
+    if (first) {
+      renderPickList(el, items, S.uploads.pn, S.uploads.total, loadMoreUploads);
+    } else {
+      appendPickList(el, items, S.uploads.pn, S.uploads.total, loadMoreUploads);
+    }
+    updateSourcesCount();
+  } catch (e) {
+    el.innerHTML = `<div class="meta">${esc(t("common.error", { reason: e.message }))}</div>`;
+  }
+}
+
+async function loadMoreUploads() {
+  S.uploads.pn += 1;
+  await loadUploads(-1);
+}
+
+function renderPickList(el, items, pn, total, moreFn) {
+  el.innerHTML = items.map((it) => `
+    <label class="pick-item ${it.disabled ? "disabled" : ""}">
+      <input type="checkbox" data-key="${esc(it.key)}" ${it.disabled ? "disabled" : "checked"}>
+      <span class="pick-name">${esc(it.label)}</span>
+      <span class="pick-sub">${esc(it.sub || "")}</span>
+    </label>`).join("");
+  bindPickMore(el, pn, total, moreFn);
+}
+
+function appendPickList(el, items, pn, total, moreFn) {
+  const more = el.querySelector(".pick-more");
+  if (more) more.remove();
+  el.insertAdjacentHTML("beforeend", items.map((it) => `
+    <label class="pick-item ${it.disabled ? "disabled" : ""}">
+      <input type="checkbox" data-key="${esc(it.key)}" ${it.disabled ? "disabled" : "checked"}>
+      <span class="pick-name">${esc(it.label)}</span>
+      <span class="pick-sub">${esc(it.sub || "")}</span>
+    </label>`).join(""));
+  bindPickMore(el, pn, total, moreFn);
+}
+
+function bindPickMore(el, pn, total, moreFn) {
+  const loaded = el.querySelectorAll(".pick-item").length;
+  const more = el.querySelector(".pick-more");
+  if (more) more.remove();
+  if (loaded < total) {
+    const btn = document.createElement("button");
+    btn.className = "btn ghost small pick-more";
+    btn.textContent = t("sources.load_more", { loaded, total });
+    btn.onclick = moreFn;
+    el.appendChild(btn);
+  } else if (!loaded) {
+    el.innerHTML = `<div class="meta">${esc(t("sources.empty"))}</div>`;
+  }
+}
+
+function sourcesCheckedBvids() {
+  const el = sourceTab === "fav" ? $("#fav-items") : $("#uploads-items");
+  return [...el.querySelectorAll("input[data-key]")].filter((cb) => cb.checked)
+    .map((cb) => cb.dataset.key);
+}
+
+function updateSourcesCount() {
+  const n = sourcesCheckedBvids().length;
+  $("#sources-count").textContent = n ? t("sources.selected", { n, total: n }) : "";
+}
+
+async function enqueueSelected() {
+  const bvids = sourcesCheckedBvids();
+  if (!bvids.length) { toast(t("sources.none_selected"), true); return; }
+  const btn = $("#btn-enqueue-selected");
+  btn.disabled = true;
+  try {
+    const r = await api("POST", "/api/enqueue-videos", {
+      bvids,
+      options: {
+        save_dir: S.settings.save_dir || undefined,
+        quality: S.settings.preferred_quality,
+      },
+    });
+    toast(t("toast.videos_enqueued", { n: r.count }));
+    $("#dlg-sources").close();
+    refreshTasks();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+const SETTINGS_TABS = ["general", "download", "naming", "attach", "advanced"];
+
+function openSettings() {
+  const tabsEl = $("#settings-tabs");
+  tabsEl.innerHTML = SETTINGS_TABS.map((k) =>
+    `<div class="tab" data-tab="${k}">${esc(t("settings." + k))}</div>`).join("");
+  const pagesEl = $("#settings-pages");
+  const s = S.settings;
+  const check = (key) => s[key] ? "checked" : "";
+  pagesEl.innerHTML = `
+    <div class="settings-page" data-page="general">
+      <label><span>${esc(t("settings.save_dir"))}</span><input class="input" data-key="save_dir" value="${esc(s.save_dir)}"></label>
+      <label><span>${esc(t("settings.language"))}</span>
+        <select class="input" data-key="language"><option value="zh_CN">简体中文</option></select>
+      </label>
+    </div>
+    <div class="settings-page hidden" data-page="download">
+      <label><span>${esc(t("settings.concurrency"))}</span><input type="number" min="1" max="10" class="input" data-key="concurrency" value="${s.concurrency}"></label>
+      <label><span>${esc(t("settings.connections"))}</span><input type="number" min="1" max="8" class="input" data-key="connections_per_file" value="${s.connections_per_file}"></label>
+      <label><span>${esc(t("settings.retries"))}</span><input type="number" min="1" max="10" class="input" data-key="retries" value="${s.retries}"></label>
+      <label><span>${esc(t("settings.quality"))}</span>
+        <select class="input" data-key="preferred_quality">
+          <option value="max">${esc(t("dialog.quality_max"))}</option>
+          ${S.qualityOptions.map((v) => `<option value="${v}" ${s.preferred_quality === String(v) ? "selected" : ""}>${esc(t("quality." + v))}</option>`).join("")}
+        </select>
+      </label>
+      <label><span>${esc(t("settings.codec"))}</span>
+        <select class="input" data-key="video_codec">
+          ${["avc", "hevc", "av1"].map((v) => `<option value="${v}" ${s.video_codec === v ? "selected" : ""}>${v.toUpperCase()}</option>`).join("")}
+        </select>
+      </label>
+    </div>
+    <div class="settings-page hidden" data-page="naming">
+      ${["naming_video", "naming_collection", "naming_bangumi"].map((k) => `
+      <label><span>${esc(t("settings." + k))}</span><input class="input" data-key="${k}" value="${esc(s[k])}"></label>
+      <div class="tpl-preview" data-preview="${k}"></div>`).join("")}
+    </div>
+    <div class="settings-page hidden" data-page="attach">
+      <label class="check"><input type="checkbox" data-key="cover" ${check("cover")}>${esc(t("settings.cover"))}</label>
+      <label class="check"><input type="checkbox" data-key="danmaku" ${check("danmaku")}>${esc(t("settings.danmaku"))}</label>
+      <label class="check"><input type="checkbox" data-key="keep_danmaku_xml" ${check("keep_danmaku_xml")}>${esc(t("settings.keep_xml"))}</label>
+      <label class="check"><input type="checkbox" data-key="subtitle" ${check("subtitle")}>${esc(t("settings.subtitle"))}</label>
+      <label><span>${esc(t("settings.audio_format"))}</span>
+        <select class="input" data-key="audio_format">
+          <option value="m4a" ${s.audio_format === "m4a" ? "selected" : ""}>m4a</option>
+          <option value="mp3" ${s.audio_format === "mp3" ? "selected" : ""}>mp3</option>
+        </select>
+      </label>
+    </div>
+    <div class="settings-page hidden" data-page="advanced">
+      <label><span>${esc(t("settings.proxy"))}</span><input class="input" data-key="proxy" value="${esc(s.proxy)}" placeholder="http://127.0.0.1:7890"></label>
+      <label><span>${esc(t("settings.ffmpeg"))}</span><input class="input" data-key="ffmpeg_path" value="${esc(s.ffmpeg_path)}"></label>
+      <label><span>${esc(t("settings.throttle"))}</span><input type="number" min="100" max="5000" class="input" data-key="api_throttle_ms" value="${s.api_throttle_ms}"></label>
+    </div>`;
+  tabsEl.querySelectorAll(".tab").forEach((tab) => {
+    tab.onclick = () => {
+      tabsEl.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+      tab.classList.add("active");
+      pagesEl.querySelectorAll(".settings-page").forEach((p) =>
+        p.classList.toggle("hidden", p.dataset.page !== tab.dataset.tab));
+    };
+  });
+  pagesEl.querySelectorAll('input[data-key^="naming_"]').forEach((input) => {
+    const out = pagesEl.querySelector(`[data-preview="${input.dataset.key}"]`);
+    let handle = null;
+    const update = async () => {
+      try {
+        const r = await api("POST", "/api/naming/preview", { template: input.value });
+        if (out) out.textContent = r.preview || "\u00a0";
+      } catch (e) {
+        if (out) out.textContent = t("common.error", { reason: e.message });
+      }
+    };
+    input.addEventListener("input", () => {
+      if (handle) clearTimeout(handle);
+      handle = setTimeout(update, 250);
+    });
+    update();
+  });
+  tabsEl.querySelector(".tab").classList.add("active");
+  $("#dlg-settings").showModal();
+}
+
+async function saveSettings() {
+  const pagesEl = $("#settings-pages");
+  const patch = {};
+  pagesEl.querySelectorAll("[data-key]").forEach((el) => {
+    const key = el.dataset.key;
+    if (el.type === "checkbox") patch[key] = el.checked;
+    else if (el.type === "number") patch[key] = parseInt(el.value || "0", 10);
+    else patch[key] = el.value;
+  });
+  try {
+    S.settings = await api("PATCH", "/api/settings", patch);
+    toast(t("toast.settings_saved"));
+    $("#dlg-settings").close();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  }
+}
+
+let qrPollHandle = null;
+
+function openLogin() {
+  $("#qr-box").innerHTML = `<div style="color:#888;font-size:12px">...</div>`;
+  $("#qr-status").textContent = t("login.waiting");
+  $("#in-cookie").value = "";
+  $("#dlg-login").showModal();
+  startQrLogin();
+  $("#dlg-login").addEventListener("close", () => {
+    if (qrPollHandle) { clearTimeout(qrPollHandle); qrPollHandle = null; }
+  }, { once: true });
+}
+
+async function startQrLogin() {
+  try {
+    const start = await api("POST", "/api/auth/qr/start");
+    const blob = await (await fetch("/api/auth/qr/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: start.url }),
+    })).blob();
+    $("#qr-box").innerHTML = "";
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(blob);
+    $("#qr-box").appendChild(img);
+    pollQr(start.qrcode_key);
+  } catch (e) {
+    $("#qr-status").textContent = t("login.failed", { reason: e.message });
+  }
+}
+
+function pollQr(key) {
+  if (qrPollHandle) clearTimeout(qrPollHandle);
+  qrPollHandle = setTimeout(async () => {
+    try {
+      const r = await api("GET", `/api/auth/qr/poll?qrcode_key=${encodeURIComponent(key)}`);
+      if (r.status === "success") {
+        $("#qr-status").textContent = t("login.success", { name: r.uname });
+        setTimeout(() => $("#dlg-login").close(), 900);
+        refreshAuth();
+        return;
+      }
+      if (r.status === "expired") {
+        $("#qr-status").textContent = t("login.failed", { reason: t("status.failed") });
+        startQrLogin();
+        return;
+      }
+      if (r.status === "scanned") $("#qr-status").textContent = t("login.scanned");
+      else $("#qr-status").textContent = t("login.waiting");
+      pollQr(key);
+    } catch (e) {
+      $("#qr-status").textContent = t("login.failed", { reason: e.message });
+    }
+  }, 1800);
+}
+
+async function importCookie() {
+  const cookie = $("#in-cookie").value.trim();
+  if (!cookie) return;
+  try {
+    const r = await api("POST", "/api/auth/cookie", { cookie });
+    toast(t("login.success", { name: r.uname }));
+    $("#dlg-login").close();
+    refreshAuth();
+  } catch (e) {
+    toast(t("login.failed", { reason: e.message }), true);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", init);

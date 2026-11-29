@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from bilidown.bili.errors import DownloadPaused, RiskControlError
+from bilidown.config import Settings
+from bilidown.engine.engine import Engine
+from bilidown.storage.models import (
+    ROW_DONE,
+    ROW_FAILED,
+    ROW_PAUSED,
+    ROW_QUEUED,
+    DownloadTarget,
+    Task,
+)
+from bilidown.storage.repository import Repository
+
+
+def make_task(task_id: str = "t1", save_dir: str = "") -> Task:
+    return Task(
+        id=task_id,
+        kind="video",
+        root_key="BV1test00000",
+        title="demo",
+        save_dir=save_dir,
+        batch_id="b1",
+        created_at=1.0,
+    )
+
+
+def make_row(task_id: str, cid: int = 1, status: str = ROW_QUEUED) -> DownloadTarget:
+    return DownloadTarget(
+        id=0,
+        task_id=task_id,
+        content_id=f"BV1test00000:{cid}",
+        status=status,
+        bvid="BV1test00000",
+        page_no=cid,
+        cid=cid,
+        title="demo",
+        part=f"P{cid}",
+    )
+
+
+def make_engine(tmp_path: Path, events: list) -> Engine:
+    repo = Repository(tmp_path / "db.sqlite3")
+    settings = Settings(save_dir=str(tmp_path / "dl"), concurrency=2)
+    engine = Engine(repo, settings, tmp_path, event_cb=lambda k, d: events.append((k, d)))
+    return engine
+
+
+async def wait_until(predicate, timeout: float = 5.0) -> None:
+    deadline = asyncio.get_event_loop().time() + timeout
+    while asyncio.get_event_loop().time() < deadline:
+        if predicate():
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("condition not met in time")
+
+
+@pytest.fixture
+def no_execute(monkeypatch):
+    def fake_execute(client, settings, task, row, stop, on_progress=None, video_info=None):
+        async def run():
+            await asyncio.sleep(0.05)
+            return type("R", (), {"file_path": "x.mp4", "file_size": 10, "total_size": 10})()
+        return run()
+
+    monkeypatch.setattr("bilidown.engine.engine.execute_row", fake_execute)
+
+
+async def test_engine_runs_rows_to_done(tmp_path, no_execute) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets("t1", [make_row("t1", 1), make_row("t1", 2)])
+    await engine.start()
+    await wait_until(lambda: engine.repo.task_status("t1") == ROW_DONE)
+    await engine.stop()
+    assert engine.repo.task_counts("t1")[ROW_DONE] == 2
+
+
+async def test_engine_pause_and_resume(tmp_path, no_execute) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    await engine.start()
+    engine.pause_task("t1")
+    await wait_until(lambda: engine.repo.task_status("t1") == ROW_PAUSED)
+    assert engine.repo.rows_by_status(ROW_PAUSED)
+    engine.resume_task("t1")
+    await wait_until(lambda: engine.repo.task_status("t1") == ROW_DONE)
+    await engine.stop()
+
+
+async def test_engine_retry_failed_rows(tmp_path, monkeypatch) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+
+    def failing_execute(client, settings, task, row, stop, on_progress=None, video_info=None):
+        async def run():
+            raise RiskControlError(-412, "blocked")
+        return run()
+
+    monkeypatch.setattr("bilidown.engine.engine.execute_row", failing_execute)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    await engine.start()
+    await wait_until(lambda: engine.repo.task_status("t1") == ROW_FAILED)
+    assert engine.risk_paused is True
+    engine.risk_paused = False
+    engine.retry_task("t1")
+    await wait_until(lambda: engine.repo.task_counts("t1").get(ROW_FAILED, 0) >= 1)
+    await engine.stop()
+
+
+async def test_verify_local_targets_requeues_missing(tmp_path) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    gone = Path(tmp_path / "gone.mp4")
+    engine.repo.add_targets(
+        "t1",
+        [
+            DownloadTarget(
+                id=0,
+                task_id="t1",
+                content_id="BV1test00000:1",
+                status=ROW_DONE,
+                bvid="BV1test00000",
+                page_no=1,
+                cid=1,
+                title="demo",
+                part="P1",
+                file_path=str(gone),
+                file_size=10,
+            )
+        ],
+    )
+    fixed = engine.verify_local_targets()
+    assert fixed == 1
+    assert engine.repo.rows_by_status(ROW_QUEUED)
+
+
+async def test_retry_row_from_failed(tmp_path) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets(
+        "t1",
+        [
+            DownloadTarget(
+                id=0,
+                task_id="t1",
+                content_id="BV1test00000:1",
+                status=ROW_FAILED,
+                bvid="BV1test00000",
+                page_no=1,
+                cid=1,
+                title="demo",
+                part="P1",
+                error="boom",
+            )
+        ],
+    )
+    row = engine.repo.list_targets("t1")[0]
+    assert engine.retry_row(row.id) is True
+    assert engine.repo.get_target(row.id).status == ROW_QUEUED
+    assert engine.retry_row(row.id) is False
