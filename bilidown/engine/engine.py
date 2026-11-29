@@ -203,6 +203,15 @@ class Engine:
         self.wake()
         return info
 
+    def _set_row_phase(self, row_id: int, phase: str) -> None:
+        """execute_row 阶段回调：下载完成进入封装/合并前把行切到 merging。"""
+        row = self.repo.get_target(row_id)
+        if row is None or row.status != ROW_DOWNLOADING:
+            return
+        if phase == "merging":
+            self.repo.set_target_fields(row_id, {"status": ROW_MERGING})
+            self.emit("row", {"task_id": row.task_id, "row_id": row_id, "status": ROW_MERGING})
+
     async def _run_row(self, row_id: int, stop: asyncio.Event) -> None:
         assert self.semaphore is not None
         async with self.semaphore:
@@ -236,6 +245,9 @@ class Engine:
                     if progress is not None:
                         progress.update(delta)
 
+                def on_phase(name: str) -> None:
+                    self._set_row_phase(row_id, name)
+
                 result = await execute_row(
                     self.client,
                     self.settings,
@@ -244,6 +256,7 @@ class Engine:
                     stop,
                     on_progress=on_progress,
                     video_info=info,
+                    on_phase=on_phase,
                 )
                 if result.file_size and progress:
                     progress.total_size = result.total_size

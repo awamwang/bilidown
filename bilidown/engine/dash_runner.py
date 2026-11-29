@@ -31,6 +31,7 @@ DEFAULT_TEMPLATES = {
 }
 
 ProgressFn = Callable[[int], None]
+PhaseFn = Callable[[str], None]
 
 
 @dataclass
@@ -97,7 +98,11 @@ async def execute_row(
     stop: asyncio.Event,
     on_progress: Optional[ProgressFn] = None,
     video_info: Optional[VideoInfo] = None,
+    on_phase: Optional[PhaseFn] = None,
 ) -> RowResult:
+    def phase(name: str) -> None:
+        if on_phase is not None:
+            on_phase(name)
     target_qn = parse_target_qn(task.quality)
     codec = task.codec or settings.video_codec
     info: Optional[VideoInfo] = video_info
@@ -162,6 +167,7 @@ async def execute_row(
             raise BiliError(-1, "no audio stream available")
         raw_audio = save_dir / f".{stem}.{row.id}.audio.m4a"
         await run_dl(make_dl(dash.audio.urls, raw_audio, audio_part))
+        phase("merging")
         if final.exists():
             final = unique_path(final)
         if task.audio_format == "mp3":
@@ -173,6 +179,7 @@ async def execute_row(
     elif dash.is_single_file:
         raw_video = save_dir / f".{stem}.{row.id}.video.mp4"
         await run_dl(make_dl(dash.video.urls, raw_video, video_part))
+        phase("merging")
         if final.exists():
             final = unique_path(final)
         await remux_single(raw_video, final)
@@ -211,6 +218,7 @@ async def execute_row(
                     pass
             raise
         total = video_bytes[0] + audio_bytes[0]
+        phase("merging")
         if final.exists():
             final = unique_path(final)
         if dash.audio is not None:

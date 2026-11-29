@@ -74,7 +74,7 @@ async def wait_until(predicate, timeout: float = 5.0) -> None:
 
 @pytest.fixture
 def no_execute(monkeypatch):
-    def fake_execute(client, settings, task, row, stop, on_progress=None, video_info=None):
+    def fake_execute(client, settings, task, row, stop, on_progress=None, video_info=None, on_phase=None):
         async def run():
             await asyncio.sleep(0.05)
             return type("R", (), {"file_path": "x.mp4", "file_size": 10, "total_size": 10})()
@@ -112,7 +112,7 @@ async def test_engine_retry_failed_rows(tmp_path, monkeypatch) -> None:
     events: list = []
     engine = make_engine(tmp_path, events)
 
-    def failing_execute(client, settings, task, row, stop, on_progress=None, video_info=None):
+    def failing_execute(client, settings, task, row, stop, on_progress=None, video_info=None, on_phase=None):
         async def run():
             raise RiskControlError(-412, "blocked")
         return run()
@@ -315,3 +315,18 @@ def test_delete_task_keeps_files_by_default(tmp_path) -> None:
     assert dl.exists()
     assert engine.repo.get_task("t1") is None
 
+
+def test_set_row_phase_merging(tmp_path) -> None:
+    """(P2-3) merging 阶段回调：downloading 行切到 merging，其他状态不动。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    row = engine.repo.list_targets("t1")[0]
+    engine.repo.set_target_fields(row.id, {"status": ROW_DOWNLOADING})
+    engine._set_row_phase(row.id, "merging")
+    assert engine.repo.get_target(row.id).status == ROW_MERGING
+    assert ("row", {"task_id": "t1", "row_id": row.id, "status": ROW_MERGING}) in events
+    engine.repo.set_target_fields(row.id, {"status": ROW_DONE})
+    engine._set_row_phase(row.id, "merging")
+    assert engine.repo.get_target(row.id).status == ROW_DONE
