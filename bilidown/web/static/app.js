@@ -316,6 +316,9 @@ function renderTasks() {
       actions.push(`<button class="btn ghost small" data-act="retry">${esc(t("action.retry"))}</button>`);
     }
     actions.push(`<button class="btn ghost small" data-act="rows">${esc(t("action.rows"))} (${total})</button>`);
+    if (task.save_dir) {
+      actions.push(`<button class="btn ghost small" data-act="open-dir">${esc(t("action.open_dir"))}</button>`);
+    }
     actions.push(`<button class="btn danger small" data-act="delete">${esc(t("action.delete"))}</button>`);
     return `
     <div class="task" data-id="${esc(task.id)}">
@@ -358,9 +361,22 @@ async function taskAction(id, act) {
       await api("DELETE", `/api/tasks/${id}`);
       toast(t("toast.deleted"));
     } else if (act === "rows") { openRows(id); return; }
+    else if (act === "open-dir") { revealPath(task.save_dir, false); return; }
     refreshTasks();
   } catch (e) {
     toast(t("common.error", { reason: e.message }), true);
+  }
+}
+
+async function revealPath(path, select) {
+  try {
+    await api("GET", `/api/reveal?path=${encodeURIComponent(path)}${select ? "&select=1" : ""}`);
+  } catch (e) {
+    if (e.message === "path not found") {
+      toast(t("toast.reveal_failed"), true);
+    } else {
+      toast(t("common.error", { reason: e.message }), true);
+    }
   }
 }
 
@@ -377,6 +393,7 @@ async function openRows(taskId) {
       <span class="row-size">${row.bytes_done ? esc(fmtBytes(row.bytes_done)) : esc(fmtBytes(row.file_size))}</span>
       ${row.speed ? `<span class="row-size">${esc(fmtSpeed(row.speed))}/s</span>` : ""}
       ${row.status === "failed" ? `<button class="btn ghost small" data-retry="${row.id}">${esc(t("action.retry"))}</button>` : ""}
+      ${row.file_path ? `<button class="btn ghost small" data-reveal="${esc(row.file_path)}">${esc(t("action.reveal"))}</button>` : ""}
       ${row.error ? `<span class="row-error" title="${esc(row.error)}">!</span>` : ""}
     </div>`).join("");
   rowsEl.querySelectorAll("[data-retry]").forEach((btn) => {
@@ -384,6 +401,9 @@ async function openRows(taskId) {
       await api("POST", `/api/targets/${btn.dataset.retry}/retry`);
       openRows(taskId);
     };
+  });
+  rowsEl.querySelectorAll("[data-reveal]").forEach((btn) => {
+    btn.onclick = () => revealPath(btn.dataset.reveal, true);
   });
   $("#dlg-rows").showModal();
 }

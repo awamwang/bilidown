@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import aiohttp
 from aiohttp import web
@@ -47,6 +49,41 @@ class AppContext:
 
 def json_error(message: str, status: int = 400) -> web.Response:
     return web.json_response({"error": message}, status=status)
+
+
+def resolve_reveal_target(raw: str) -> Optional[Path]:
+    """解析 reveal 目标：路径不存在时回退到父目录；父目录也不存在返回 None。"""
+    p = Path(raw).expanduser()
+    if p.exists():
+        return p
+    if p.parent.exists():
+        return p.parent
+    return None
+
+
+def reveal_in_file_manager(path: Path, select: bool) -> None:
+    """在系统文件管理器中打开路径；select=True 时选中该文件（Windows/macOS）。"""
+    if sys.platform == "win32":
+        # explorer 的 /select 要求开关和路径在同一段命令行里，不能拆成两个参数
+        if select and path.is_file():
+            subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S603,S607
+        else:
+            subprocess.Popen(f'explorer "{path}"')  # noqa: S603,S607
+    elif sys.platform == "darwin":
+        args = ["open", "-R", str(path)] if select else ["open", str(path)]
+        subprocess.Popen(args)  # noqa: S603,S607
+    else:
+        try:
+            subprocess.Popen([  # noqa: S603,S607
+                "dbus-send", "--print-reply",
+                "--dest=org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                f"array:string:{path.as_uri()}",
+                "string:",
+            ])
+        except OSError:
+            subprocess.Popen(["xdg-open", str(path if path.is_dir() else path.parent)])  # noqa: S603,S607
 
 
 async def read_json(request: web.Request) -> dict[str, Any]:
@@ -340,6 +377,18 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
             return json_error("invalid scope", status=400)
         removed = ctx.engine.delete_tasks(None if scope == "all" else scope)
         return web.json_response({"ok": True, "removed": removed})
+
+    @rt.get("/api/reveal")
+    async def reveal_path(request: web.Request) -> web.Response:
+        raw = request.query.get("path", "").strip()
+        select = request.query.get("select") == "1"
+        if not raw:
+            return json_error("path required", status=400)
+        target = resolve_reveal_target(raw)
+        if target is None:
+            return json_error("path not found", status=404)
+        reveal_in_file_manager(target, select)
+        return web.json_response({"ok": True})
 
     def options_from(body: dict[str, Any]) -> EnqueueOptions:
         return EnqueueOptions(
