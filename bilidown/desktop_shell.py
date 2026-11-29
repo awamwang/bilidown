@@ -16,8 +16,9 @@ def main() -> None:
 
     def serve() -> None:
         asyncio.set_event_loop(loop)
-        port = loop.run_until_complete(controller.start_server())
-        holder["port"] = port
+        port = int(os.environ.get("BILIDOWN_PORT", "0"))
+        actual = loop.run_until_complete(controller.start_server(port=port))
+        holder["port"] = actual
         ready.set()
         loop.run_forever()
         loop.run_until_complete(controller.stop())
