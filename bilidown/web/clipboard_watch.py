@@ -47,6 +47,17 @@ else:
 WATCH_KINDS = ("video", "bangumi", "collection", "favlist", "space", "short")
 
 
+def classify_clipboard_text(text: str) -> tuple[str, str]:
+    """把剪贴板文本分类为 (url, kind)；不是可监听链接时返回 ("", "none")。"""
+    stripped = text.strip()
+    if not stripped or len(stripped) > MAX_TEXT_LEN or "\n" in stripped or "\r" in stripped:
+        return "", "none"
+    link = parse_url(stripped)
+    if link.kind in WATCH_KINDS:
+        return stripped, link.kind
+    return "", "none"
+
+
 class ClipboardWatcher:
     def __init__(
         self, on_link: Callable[[str], None], interval: float = POLL_INTERVAL

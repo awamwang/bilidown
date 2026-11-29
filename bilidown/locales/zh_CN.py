@@ -3,6 +3,8 @@ STRINGS = {
     "app.subtitle": "哔哩哔哩下载器",
     "nav.tasks": "任务",
     "nav.new": "新建下载",
+    "nav.clipboard": "剪贴板",
+    "toast.clipboard_empty": "剪贴板中没有检测到哔哩哔哩链接",
     "nav.sources": "来源",
     "nav.settings": "设置",
     "nav.login": "账号",

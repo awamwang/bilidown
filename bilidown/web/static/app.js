@@ -78,6 +78,7 @@ function applyStaticI18n() {
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $("#subtitle").textContent = t("app.subtitle");
   $("#btn-new").textContent = t("nav.new");
+  $("#btn-clip").textContent = t("nav.clipboard");
   $("#btn-sources").textContent = t("nav.sources");
   $("#btn-settings").textContent = t("nav.settings");
   $("#dlg-new-title").textContent = t("nav.new");
@@ -93,6 +94,7 @@ function applyStaticI18n() {
 
 function bindTopbar() {
   $("#btn-new").onclick = () => openNewDialog();
+  $("#btn-clip").onclick = () => pasteFromClipboard();
   $("#btn-sources").onclick = () => openSources();
   $("#btn-settings").onclick = () => openSettings();
   $("#btn-login").onclick = () => openLogin();
@@ -289,6 +291,15 @@ async function openRows(taskId) {
 }
 
 let previewTimer = null;
+
+async function pasteFromClipboard() {
+  const data = await api("GET", "/api/clipboard");
+  if (data.url) {
+    openNewDialog(data.url);
+  } else {
+    toast(t("toast.clipboard_empty"), true);
+  }
+}
 
 function openNewDialog(prefillUrl) {
   const q = $("#in-quality");

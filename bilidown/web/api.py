@@ -32,6 +32,7 @@ from ..engine.engine import Engine, new_batch_id
 from ..i18n import load
 from ..naming import render_template
 from ..storage.repository import Repository
+from .clipboard_watch import classify_clipboard_text, read_clipboard_text
 from .hub import AuthStatus
 
 
@@ -304,6 +305,11 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         return web.json_response(
             {"lang": locale(request), "strings": load(locale(request))}
         )
+
+    @rt.get("/api/clipboard")
+    async def read_clipboard(request: web.Request) -> web.Response:
+        url, kind = classify_clipboard_text(read_clipboard_text())
+        return web.json_response({"url": url, "kind": kind})
 
     @rt.get("/api/system")
     async def system_info(request: web.Request) -> web.Response:
