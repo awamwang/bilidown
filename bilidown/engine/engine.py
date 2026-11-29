@@ -323,6 +323,13 @@ class Engine:
             if not path.is_file() or (row.file_size and path.stat().st_size != row.file_size):
                 self.repo.set_target_fields(row.id, {"status": ROW_QUEUED, "error": ""})
                 fixed += 1
+        # 崩溃残留自愈：start() 在调度循环前调用，此时不存在活跃下载，
+        # 仍处于 downloading/merging 的行一定是上次进程异常退出的遗留——
+        # 复位为 queued 重新入队；.part 断点与 sidecar 仍在，可续传
+        for status in (ROW_DOWNLOADING, ROW_MERGING):
+            for row in self.repo.rows_by_status(status):
+                self.repo.set_target_fields(row.id, {"status": ROW_QUEUED, "error": ""})
+                fixed += 1
         return fixed
 
     def pause_task(self, task_id: str) -> int:
@@ -383,11 +390,37 @@ class Engine:
         self.emit("engine", {"action": "resume_all"})
 
     def delete_task(self, task_id: str) -> None:
-        for row in self.repo.list_targets(task_id):
+        task = self.repo.get_task(task_id)
+        rows = self.repo.list_targets(task_id)
+        for row in rows:
             if row.id in self.stop_events:
                 self.stop_events[row.id].set()
+        if task is not None:
+            self._clean_task_temp_files(task, rows)
         self.repo.delete_task(task_id)
         self.emit("task", {"task_id": task_id, "action": "delete"})
+
+    def _clean_task_temp_files(self, task: Task, rows: list[DownloadTarget]) -> int:
+        """删除行级下载临时文件（.{stem}.{row_id}.* 的 .part 断点与分轨中间件）。
+
+        临时文件一律以点开头且名字含行 ID；成品文件不以点开头、
+        名字里也没有行 ID，不会误删。
+        """
+        removed = 0
+        try:
+            save_dir = Path(task.save_dir)
+        except (TypeError, ValueError):
+            return 0
+        if not save_dir.is_dir():
+            return 0
+        for row in rows:
+            for p in save_dir.glob(f".*.{row.id}.*"):
+                try:
+                    p.unlink(missing_ok=True)
+                    removed += 1
+                except OSError:
+                    pass
+        return removed
 
     def delete_tasks(self, status: Optional[str] = None) -> int:
         """按派生任务状态批量删除；status 为 None 时删除全部。返回删除条数。

@@ -9,12 +9,23 @@ from bilidown.bili.errors import DownloadPaused, RiskControlError
 from bilidown.config import Settings
 from bilidown.engine.engine import Engine
 from bilidown.storage.models import (
+
     ROW_DONE,
+
+    ROW_DOWNLOADING,
+
     ROW_FAILED,
+
+    ROW_MERGING,
+
     ROW_PAUSED,
+
     ROW_QUEUED,
+
     DownloadTarget,
+
     Task,
+
 )
 from bilidown.storage.repository import Repository
 
@@ -186,7 +197,7 @@ async def test_delete_tasks_by_scope(tmp_path) -> None:
         "t-fail",
         [DownloadTarget(id=0, task_id="t-fail", content_id="BV1test00000:1", status=ROW_FAILED, bvid="BV1test00000", page_no=1, cid=1, title="demo", part="P1")],
     )
-    # �����ڵ�����DB �����У���task_status ����Ϊ ROW_QUEUED
+    # 不存在的任务（DB 中无行）：task_status 派生为 ROW_QUEUED
     assert engine.repo.task_status("t-done") == ROW_DONE
     assert engine.repo.task_status("t-fail") == ROW_FAILED
     assert len(engine.repo.list_tasks()) == 3
@@ -204,6 +215,7 @@ async def test_delete_tasks_by_scope(tmp_path) -> None:
     removed = engine.delete_tasks()
     assert removed == 1
     assert engine.repo.list_tasks() == []
+
 
 
 def test_task_snapshot_total_bytes(tmp_path) -> None:
@@ -228,3 +240,42 @@ def test_task_snapshot_total_bytes(tmp_path) -> None:
     snap = engine.task_snapshot(engine.repo.get_task("t1"))
     assert snap["total_bytes"] == 300
     assert snap["done_bytes"] == 100
+
+
+
+def test_verify_resets_downloading_leftovers(tmp_path) -> None:
+    """(P1-2) 崩溃残留自愈：启动时 downloading/merging 行复位为 queued 重新入队。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    engine.repo.add_task(make_task(save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets("t1", [make_row("t1", 1), make_row("t1", 2)])
+    r1, r2 = engine.repo.list_targets("t1")
+    engine.repo.set_target_fields(r1.id, {"status": ROW_DOWNLOADING})
+    engine.repo.set_target_fields(r2.id, {"status": ROW_MERGING})
+    fixed = engine.verify_local_targets()
+    assert fixed == 2
+    assert all(r.status == ROW_QUEUED for r in engine.repo.list_targets("t1"))
+
+
+def test_delete_task_cleans_part_files(tmp_path) -> None:
+    """(P1-2) 删除任务清理 .{stem}.{row_id}.* 断点与中间文件，成品文件保留。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    engine.repo.add_task(make_task(save_dir=str(dl)))
+    engine.repo.add_targets("t1", [make_row("t1", 1)])
+    row = engine.repo.list_targets("t1")[0]
+    part = dl / f".demo.{row.id}.video.part"
+    sidecar = dl / f".demo.{row.id}.video.part.json"
+    raw = dl / f".demo.{row.id}.video.m4s"
+    keep = dl / "demo final.mp4"
+    for p in (part, sidecar, raw, keep):
+        p.write_bytes(b"x")
+    engine.delete_task("t1")
+    assert not part.exists()
+    assert not sidecar.exists()
+    assert not raw.exists()
+    assert keep.exists()
+    assert engine.repo.get_task("t1") is None
+
