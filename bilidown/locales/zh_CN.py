@@ -8,6 +8,7 @@ STRINGS = {
     "nav.sources": "来源",
     "nav.settings": "设置",
     "nav.login": "账号",
+    "nav.theme": "切换主题",
     "sources.fav": "收藏夹",
     "sources.uploads": "UP主投稿",
     "sources.fav_login_required": "登录后才能查看收藏夹",

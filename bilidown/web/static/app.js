@@ -90,6 +90,14 @@ function applyStaticI18n() {
   $("#btn-save-settings").textContent = t("action.save");
   $("#empty-state").textContent = t("task.empty");
   $("#dlg-rows-title").textContent = t("row.title");
+  $("#btn-theme").setAttribute("aria-label", t("nav.theme"));
+  $("#btn-theme").title = t("nav.theme");
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("theme", next);
 }
 
 function bindTopbar() {
@@ -98,6 +106,7 @@ function bindTopbar() {
   $("#btn-sources").onclick = () => openSources();
   $("#btn-settings").onclick = () => openSettings();
   $("#btn-login").onclick = () => openLogin();
+  $("#btn-theme").onclick = () => toggleTheme();
 }
 
 function bindDialogs() {
@@ -203,7 +212,9 @@ function renderTasks() {
     const done = c.done || 0;
     const failed = c.failed || 0;
     const pct = total ? Math.round((done / total) * 100) : 0;
-    const barCls = task.status === "done" ? "done" : (failed && task.status === "failed" ? "failed" : "");
+    const barCls = task.status === "done" ? "done"
+      : (task.status === "paused" ? "paused"
+        : (failed && task.status === "failed" ? "failed" : ""));
     const cover = task.cover
       ? `<img class="task-cover" loading="lazy" referrerpolicy="no-referrer" src="${esc(task.cover)}" onerror="this.style.visibility='hidden'">`
       : `<div class="task-cover placeholder">${esc(t("dialog.attach_cover"))}</div>`;
@@ -227,14 +238,14 @@ function renderTasks() {
           <div class="task-title">${esc(task.title)} ${statusBadge(task.status)}</div>
           <div class="task-sub">
             <a href="https://space.bilibili.com/${task.up_mid}" target="_blank">${esc(task.up_name)}</a>
-            ${task.audio_only ? " · " + esc(t("dialog.audio_only")) : ""}
-            · ${esc(t("task.rows", { done, total }))}
-            ${task.speed ? " · " + esc(fmtSpeed(task.speed) + "/s") : ""}
+            ${task.audio_only ? `<span class="sep">·</span><span>${esc(t("dialog.audio_only"))}</span>` : ""}
+            <span class="sep">·</span><span>${esc(t("task.rows", { done, total }))}</span>
           </div>
           <div class="progress ${barCls}"><i style="width:${pct}%"></i></div>
           <div class="task-stats">
             <span>${esc(fmtBytes(task.done_bytes + task.active_bytes))}</span>
-            <span>${pct}%</span>
+            <span class="sep">·</span><span>${pct}%</span>
+            ${task.speed ? `<span class="sep">·</span><span>${esc(fmtSpeed(task.speed) + "/s")}</span>` : ""}
           </div>
           <div class="task-actions">${actions.join("")}</div>
         </div>

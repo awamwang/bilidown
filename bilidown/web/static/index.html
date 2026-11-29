@@ -5,17 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BiliDown</title>
 <link rel="icon" type="image/png" href="/static/favicon.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">B</span><span>BiliDown</span><span class="sub" id="subtitle"></span></div>
+  <div class="brand">
+    <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--primary)"/>
+      <path d="M20 26 L14 18 M44 26 L50 18" stroke="#fff" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      <rect x="16" y="24" width="32" height="22" rx="6" fill="#fff"/>
+      <path d="M32 28 v7 m-4.5 -3.5 4.5 4.5 4.5 -4.5" stroke="var(--primary)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M25 49 h14" stroke="var(--primary)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    </svg>
+    <span class="brand-name">BiliDown</span><span class="sub" id="subtitle"></span>
+  </div>
   <div class="top-actions">
-    <button class="btn ghost" id="btn-new"></button>
+    <button class="btn primary" id="btn-new"></button>
     <button class="btn ghost" id="btn-clip"></button>
     <button class="btn ghost" id="btn-sources"></button>
     <button class="btn ghost" id="btn-settings"></button>
     <button class="btn ghost" id="btn-login"></button>
+    <button class="btn ghost icon-only" id="btn-theme" aria-label="">
+      <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
   </div>
 </header>
 <main id="main">
@@ -55,7 +69,7 @@
     <label class="full"><span data-i18n="dialog.save_dir"></span><input id="in-save-dir" class="input"></label>
   </div>
   <div class="dlg-foot">
-    <button class="btn" id="btn-enqueue"></button>
+    <button class="btn primary" id="btn-enqueue"></button>
     <button class="btn ghost dlg-close" data-i18n="action.cancel"></button>
   </div>
 </dialog>
@@ -87,7 +101,7 @@
   </div>
   <div class="dlg-foot">
     <span id="sources-count" class="meta-inline"></span>
-    <button class="btn" id="btn-enqueue-selected"></button>
+    <button class="btn primary" id="btn-enqueue-selected"></button>
     <button class="btn ghost dlg-close" data-i18n="action.close"></button>
   </div>
 </dialog>
@@ -99,7 +113,7 @@
     <div id="settings-pages"></div>
   </div>
   <div class="dlg-foot">
-    <button class="btn" id="btn-save-settings"></button>
+    <button class="btn primary" id="btn-save-settings"></button>
     <button class="btn ghost dlg-close" data-i18n="action.close"></button>
   </div>
 </dialog>
