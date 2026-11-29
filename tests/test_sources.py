@@ -137,14 +137,14 @@ async def test_clipboard_watcher_gates_text(monkeypatch) -> None:
     w = cw.ClipboardWatcher(on_link=seen.append, interval=0.05)
 
     monkeypatch.setattr(cw, "read_clipboard_text", lambda: "普通文本，不是链接")
-    w.start()
+    await w.start()
     await asyncio.sleep(0.15)
     await w.stop()
     assert seen == []
 
     monkeypatch.setattr(cw, "read_clipboard_text", lambda: link)
     w2 = cw.ClipboardWatcher(on_link=seen.append, interval=0.05)
-    w2.start()
+    await w2.start()
     await asyncio.sleep(0.15)
     await w2.stop()
     assert seen == [link]

@@ -71,9 +71,14 @@ class ClipboardWatcher:
     def available(self) -> bool:
         return sys.platform == "win32"
 
-    def start(self) -> None:
+    @property
+    def running(self) -> bool:
+        return self._task is not None
+
+    async def start(self) -> None:
         if not self.available or self._task is not None:
             return
+        self._last = ""
         self._task = asyncio.create_task(self._run())
 
     async def stop(self) -> None:
@@ -87,17 +92,16 @@ class ClipboardWatcher:
 
     async def _run(self) -> None:
         while True:
-            await asyncio.sleep(self.interval)
+            # 先读再睡：开启时立即读一次剪切板，检测到链接马上回调
             try:
                 text = read_clipboard_text()
             except Exception:
-                continue
-            if not text or text == self._last:
-                continue
-            self._last = text
-            stripped = text.strip()
-            if len(stripped) > MAX_TEXT_LEN or "\n" in stripped or "\r" in stripped:
-                continue
-            link = parse_url(stripped)
-            if link.kind in WATCH_KINDS:
-                self.on_link(stripped)
+                text = ""
+            if text and text != self._last:
+                self._last = text
+                stripped = text.strip()
+                if len(stripped) <= MAX_TEXT_LEN and "\n" not in stripped and "\r" not in stripped:
+                    link = parse_url(stripped)
+                    if link.kind in WATCH_KINDS:
+                        self.on_link(stripped)
+            await asyncio.sleep(self.interval)

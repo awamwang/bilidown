@@ -17,6 +17,7 @@ const S = {
   rowsTaskId: "",
   rowsTimer: null,
   lastRowsSig: "",
+  clipMonitor: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -82,6 +83,7 @@ async function init() {
   applyStaticI18n();
   bindDialogs();
   bindTopbar();
+  await initClipMonitor();
   await refreshAuth();
   await refreshTasks();
   connectWs();
@@ -118,7 +120,7 @@ function toggleTheme() {
 
 function bindTopbar() {
   $("#btn-new").onclick = () => openNewDialog();
-  $("#btn-clip").onclick = () => pasteFromClipboard();
+  $("#btn-clip").onclick = () => toggleClipMonitor();
   $("#btn-sources").onclick = () => openSources();
   $("#btn-settings").onclick = () => openSettings();
   $("#btn-login").onclick = () => openLogin();
@@ -217,8 +219,8 @@ function handleEvent(msg) {
   } else if (msg.type === "auth") {
     refreshAuth();
   } else if (msg.type === "clipboard") {
-    if (!$("#dlg-new").open && msg.data && msg.data.url) {
-      openNewDialog(msg.data.url);
+    if (!$("#dlg-new").open && msg.url) {
+      openNewDialog(msg.url);
       toast(t("toast.clipboard_detected"));
     }
   } else if (msg.type === "task" || msg.type === "row" || msg.type === "tasks") {
@@ -493,12 +495,31 @@ function bindRowButtons() {
 
 let previewTimer = null;
 
-async function pasteFromClipboard() {
-  const data = await api("GET", "/api/clipboard");
-  if (data.url) {
-    openNewDialog(data.url);
-  } else {
-    toast(t("toast.clipboard_empty"), true);
+async function initClipMonitor() {
+  try {
+    const data = await api("GET", "/api/clipboard/monitor");
+    S.clipMonitor = !!data.enabled;
+  } catch (e) {
+    S.clipMonitor = false;
+  }
+  updateClipButton();
+}
+
+function updateClipButton() {
+  const btn = $("#btn-clip");
+  btn.classList.toggle("active", S.clipMonitor);
+  btn.setAttribute("aria-pressed", S.clipMonitor ? "true" : "false");
+  btn.title = t(S.clipMonitor ? "clipboard.monitor_on_tip" : "clipboard.monitor_off_tip");
+}
+
+async function toggleClipMonitor() {
+  try {
+    const data = await api("POST", "/api/clipboard/monitor", { enabled: !S.clipMonitor });
+    S.clipMonitor = !!data.enabled;
+    updateClipButton();
+    toast(t(S.clipMonitor ? "clipboard.monitor_on" : "clipboard.monitor_off"));
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
   }
 }
 

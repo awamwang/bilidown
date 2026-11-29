@@ -47,6 +47,7 @@ class Settings:
     naming_collection: str = "{up}/{collection}/{title}/P{page:02d}_{part}.mp4"
     naming_bangumi: str = "{season}/{ep_index:02d}_{ep_title}.mp4"
     check_updates: bool = True
+    clipboard_monitor: bool = False
 
     @classmethod
     def known_keys(cls) -> set[str]:

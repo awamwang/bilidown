@@ -34,7 +34,7 @@ from ..engine.engine import Engine, new_batch_id
 from ..i18n import load
 from ..naming import render_template
 from ..storage.repository import Repository
-from .clipboard_watch import classify_clipboard_text, read_clipboard_text
+from .clipboard_watch import ClipboardWatcher, classify_clipboard_text, read_clipboard_text
 from .hub import AuthStatus
 
 
@@ -45,6 +45,7 @@ class AppContext:
     settings: Settings
     data_dir: Path
     version: str
+    clipboard: ClipboardWatcher
 
 
 def json_error(message: str, status: int = 400) -> web.Response:
@@ -347,6 +348,30 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
     async def read_clipboard(request: web.Request) -> web.Response:
         url, kind = classify_clipboard_text(read_clipboard_text())
         return web.json_response({"url": url, "kind": kind})
+
+    @rt.get("/api/clipboard/monitor")
+    async def clipboard_monitor_status(request: web.Request) -> web.Response:
+        return web.json_response(
+            {"enabled": ctx.clipboard.running, "available": ctx.clipboard.available}
+        )
+
+    @rt.post("/api/clipboard/monitor")
+    async def clipboard_monitor_toggle(request: web.Request) -> web.Response:
+        try:
+            body = await read_json(request)
+        except ValueError as exc:
+            return json_error(str(exc))
+        enabled = bool(body.get("enabled"))
+        if not ctx.clipboard.available:
+            return json_error("clipboard monitor unavailable on this platform", status=503)
+        ctx.settings.clipboard_monitor = enabled
+        ctx.settings.save(ctx.data_dir)
+        if enabled:
+            # 立即读一次剪切板：已在监听开启前复制的链接也会被捕捉
+            await ctx.clipboard.start()
+        else:
+            await ctx.clipboard.stop()
+        return web.json_response({"enabled": ctx.clipboard.running})
 
     @rt.get("/api/system")
     async def system_info(request: web.Request) -> web.Response:

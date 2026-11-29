@@ -29,17 +29,18 @@ class AppController:
             self.data_dir,
             event_cb=lambda kind, data: self.hub.publish(kind, data),
         )
+        self.clipboard = ClipboardWatcher(
+            on_link=lambda url: self.hub.publish("clipboard", {"url": url})
+        )
         self.ctx = AppContext(
             engine=self.engine,
             repo=self.repo,
             settings=self.settings,
             data_dir=self.data_dir,
             version=__version__,
+            clipboard=self.clipboard,
         )
         self.app = build_app(self.ctx, self.hub)
-        self.clipboard = ClipboardWatcher(
-            on_link=lambda url: self.hub.publish("clipboard", {"url": url})
-        )
         self.runner: Optional[web.AppRunner] = None
         self._startup: Optional[asyncio.Task] = None
 
@@ -49,7 +50,8 @@ class AppController:
     async def _start_all(self) -> None:
         await self.hub.start()
         await self.engine.start()
-        self.clipboard.start()
+        if self.settings.clipboard_monitor:
+            await self.clipboard.start()
 
     async def start_server(self, host: str = "127.0.0.1", port: int = 8999) -> int:
         await self.start_background()
