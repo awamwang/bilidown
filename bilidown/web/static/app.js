@@ -226,6 +226,7 @@ function bindDialogs() {
   $("#btn-preview-all").onclick = () => setPreviewChecks(true);
   $("#btn-preview-none").onclick = () => setPreviewChecks(false);
   $("#btn-enqueue").onclick = submitNewTask;
+bindDiskInfo($("#in-save-dir"), $("#new-disk"));
   $("#btn-save-settings").onclick = saveSettings;
   $("#btn-cookie-import").onclick = importCookie;
   $("#btn-load-uploads").onclick = () => loadUploads(0);
@@ -660,6 +661,7 @@ function openNewDialog(prefillUrl) {
   q.value = "max";
   $("#in-url").value = prefillUrl || "";
   $("#in-save-dir").value = S.settings.save_dir || "";
+  $("#in-save-dir").dispatchEvent(new Event("input"));
   $("#in-audio-format").value = S.settings.audio_format || "m4a";
   $("#in-audio-only").checked = false;
   $("#in-cover").checked = true;
@@ -801,6 +803,32 @@ function fmtDuration(sec) {
   const mm = String(m).padStart(2, "0");
   const ss = String(s).padStart(2, "0");
   return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+  const text = i === 0 || n >= 100 ? String(Math.round(n)) : n.toFixed(1);
+  return `${text} ${units[i]}`;
+}
+
+function bindDiskInfo(inputEl, outEl) {
+  let handle = null;
+  const update = async () => {
+    try {
+      const r = await api("GET", "/api/disk?path=" + encodeURIComponent(inputEl.value.trim()));
+      outEl.textContent = t("settings.disk_free", { size: fmtBytes(r.free) });
+    } catch (e) {
+      outEl.textContent = "";
+    }
+  };
+  inputEl.addEventListener("input", () => {
+    if (handle) clearTimeout(handle);
+    handle = setTimeout(update, 300);
+  });
+  update();
 }
 
 let sourceTab = "fav";
@@ -1012,6 +1040,7 @@ function openSettings() {
   pagesEl.innerHTML = `
     <div class="settings-page" data-page="general">
       <label><span>${esc(t("settings.save_dir"))}</span><input class="input" data-key="save_dir" value="${esc(s.save_dir)}"></label>
+      <div class="disk-info" id="settings-disk"></div>
       <label><span>${esc(t("settings.language"))}</span>
         <select class="input" data-key="language"><option value="zh_CN">简体中文</option></select>
       </label>
@@ -1029,6 +1058,12 @@ function openSettings() {
       <label><span>${esc(t("settings.codec"))}</span>
         <select class="input" data-key="video_codec">
           ${["avc", "hevc", "av1"].map((v) => `<option value="${v}" ${s.video_codec === v ? "selected" : ""}>${v.toUpperCase()}</option>`).join("")}
+        </select>
+      </label>
+      <label><span>${esc(t("settings.audio_track"))}</span>
+        <select class="input" data-key="audio_track">
+          <option value="best" ${s.audio_track === "best" ? "selected" : ""}>${esc(t("settings.audio_track_best"))}</option>
+          <option value="dolby" ${s.audio_track === "dolby" ? "selected" : ""}>${esc(t("settings.audio_track_dolby"))}</option>
         </select>
       </label>
     </div>
@@ -1053,6 +1088,11 @@ function openSettings() {
       <label><span>${esc(t("settings.proxy"))}</span><input class="input" data-key="proxy" value="${esc(s.proxy)}" placeholder="http://127.0.0.1:7890"></label>
       <label><span>${esc(t("settings.ffmpeg"))}</span><input class="input" data-key="ffmpeg_path" value="${esc(s.ffmpeg_path)}"></label>
       <label><span>${esc(t("settings.throttle"))}</span><input type="number" min="100" max="5000" class="input" data-key="api_throttle_ms" value="${s.api_throttle_ms}"></label>
+      <label class="check"><input type="checkbox" data-key="check_updates" ${check("check_updates")}>${esc(t("settings.check_updates"))}</label>
+      <div class="conn-row">
+        <button class="btn ghost" id="btn-test-conn">${esc(t("settings.test_connection"))}</button>
+        <span class="disk-info" id="conn-result"></span>
+      </div>
     </div>`;
   tabsEl.querySelectorAll(".tab").forEach((tab) => {
     tab.onclick = () => {
@@ -1079,6 +1119,27 @@ function openSettings() {
     });
     update();
   });
+  const testBtn = pagesEl.querySelector("#btn-test-conn");
+  if (testBtn) {
+    testBtn.onclick = async () => {
+      const out = pagesEl.querySelector("#conn-result");
+      testBtn.disabled = true;
+      if (out) out.textContent = t("common.loading");
+      try {
+        const r = await api("POST", "/api/test-connection");
+        if (out) out.textContent = r.ok
+          ? t("settings.conn_ok", { ms: r.latency_ms })
+          : t("settings.conn_fail", { reason: r.reason || "" });
+      } catch (e) {
+        if (out) out.textContent = t("settings.conn_fail", { reason: e.message });
+      } finally {
+        testBtn.disabled = false;
+      }
+    };
+  }
+  const saveDirInput = pagesEl.querySelector('input[data-key="save_dir"]');
+  const diskOut = pagesEl.querySelector("#settings-disk");
+  if (saveDirInput && diskOut) bindDiskInfo(saveDirInput, diskOut);
   tabsEl.querySelector(".tab").classList.add("active");
   $("#dlg-settings").showModal();
 }

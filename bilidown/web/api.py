@@ -416,6 +416,39 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         reveal_in_file_manager(target, select)
         return web.json_response({"ok": True})
 
+    @rt.get("/api/disk")
+    async def disk_usage_api(request: web.Request) -> web.Response:
+        import shutil
+
+        raw = request.query.get("path", "").strip() or ctx.settings.save_dir
+        probe = Path(raw)
+        while not probe.exists():
+            parent = probe.parent
+            if parent == probe:
+                break
+            probe = parent
+        try:
+            usage = shutil.disk_usage(str(probe))
+        except (OSError, ValueError) as exc:
+            return json_error(str(exc))
+        return web.json_response(
+            {"path": str(probe), "total": usage.total, "used": usage.used, "free": usage.free}
+        )
+
+    @rt.post("/api/test-connection")
+    async def test_connection(request: web.Request) -> web.Response:
+        import time as time_mod
+
+        started = time_mod.monotonic()
+        try:
+            nav = await ctx.engine.client.fetch_nav()
+        except RiskControlError as exc:
+            return web.json_response({"ok": False, "reason": str(exc)})
+        except (BiliError, aiohttp.ClientError, TimeoutError) as exc:
+            return web.json_response({"ok": False, "reason": str(exc)})
+        latency = int((time_mod.monotonic() - started) * 1000)
+        return web.json_response({"ok": True, "latency_ms": latency, "logged_in": ctx.engine.client.is_logged_in()})
+
     def options_from(body: dict[str, Any]) -> EnqueueOptions:
         return EnqueueOptions(
             save_dir=str(body.get("save_dir") or ctx.settings.save_dir or default_save_dir()),

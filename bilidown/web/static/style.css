@@ -414,6 +414,11 @@ label.full { grid-column: 1 / -1; }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 
 .settings-page { display: flex; flex-direction: column; gap: 12px; }
+.disk-info {
+  margin-top: -6px; min-height: 14px;
+  color: var(--text-2); font-size: 12px;
+}
+.conn-row { display: flex; align-items: center; gap: 10px; }
 .tpl-preview {
   margin-top: -6px; padding: 6px 10px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
