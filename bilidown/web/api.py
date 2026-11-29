@@ -430,6 +430,7 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
             page_numbers=body.get("page_numbers") or None,
             ep_ids=body.get("ep_ids") or None,
             bvids=body.get("bvids") or None,
+            skip_existing=bool(body.get("skip_existing", False)),
         )
 
     async def resolve_link(url: str) -> tuple[Any, str]:
@@ -604,7 +605,17 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
                 )
             else:
                 return json_error("该类型链接请通过来源面板下载")
-            result = enqueue_batch(ctx.repo, task, targets)
+            result = enqueue_batch(
+                ctx.repo,
+                task,
+                targets,
+                settings=ctx.settings,
+                skip_existing=opts.skip_existing,
+            )
+            if not result.task_id:
+                return web.json_response(
+                    {"merged": False, "added": 0, "duplicate": 0, "skipped": result.skipped, "task": None}
+                )
             ctx.engine.wake()
             ctx.engine.emit("task", {"task_id": result.task_id, "action": "added"})
             snapshot = ctx.engine.task_snapshot(result.task)
@@ -613,6 +624,7 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
                     "merged": result.merged,
                     "added": result.added,
                     "duplicate": result.duplicate,
+                    "skipped": result.skipped,
                     "task": snapshot,
                 }
             )
@@ -645,9 +657,15 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
                 task, targets = await build_quick_video_batch(
                     client, ctx.settings, bvid, opts
                 )
-                r = enqueue_batch(ctx.repo, task, targets)
+                r = enqueue_batch(
+                    ctx.repo,
+                    task,
+                    targets,
+                    settings=ctx.settings,
+                    skip_existing=opts.skip_existing,
+                )
                 results.append(
-                    {"task_id": r.task_id, "merged": r.merged, "added": r.added}
+                    {"task_id": r.task_id, "merged": r.merged, "added": r.added, "skipped": r.skipped}
                 )
             ctx.engine.wake()
             ctx.engine.emit("tasks", {"action": "added", "count": len(results)})

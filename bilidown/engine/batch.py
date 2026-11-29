@@ -38,6 +38,7 @@ class EnqueueOptions:
     ep_ids: Optional[list[int]] = None
     bvids: Optional[list[str]] = None
     batch_id: str = ""
+    skip_existing: bool = False
 
 
 @dataclass
@@ -47,6 +48,7 @@ class BatchResult:
     added: int
     duplicate: int
     task: Optional[Task] = None
+    skipped: int = 0
 
 
 def targets_from_video(info: VideoInfo, page_numbers: Optional[list[int]]) -> list[DownloadTarget]:
@@ -97,10 +99,31 @@ def enqueue_batch(
     repo: Repository,
     task: Task,
     targets: list[DownloadTarget],
+    settings: Optional[Settings] = None,
+    skip_existing: bool = False,
 ) -> BatchResult:
     batch_id = task.batch_id or new_batch_id()
     task.batch_id = batch_id
+    skipped = 0
     existing = repo.find_task_by_root(task.root_key, task.save_dir)
+    if skip_existing and settings is not None:
+        from ..engine.dash_runner import final_path
+
+        kept = [
+            row
+            for row in targets
+            if not final_path(task, row, settings, None).exists()
+        ]
+        skipped = len(targets) - len(kept)
+        targets = kept
+        if not targets and existing is None:
+            return BatchResult(
+                task_id="",
+                merged=False,
+                added=0,
+                duplicate=0,
+                skipped=skipped,
+            )
     if existing is not None:
         added = repo.add_targets(existing.id, targets)
         duplicate = len(targets) - added
@@ -110,6 +133,7 @@ def enqueue_batch(
             added=added,
             duplicate=duplicate,
             task=existing,
+            skipped=skipped,
         )
     repo.add_task(task)
     added = repo.add_targets(task.id, targets)
@@ -119,6 +143,7 @@ def enqueue_batch(
         added=added,
         duplicate=len(targets) - added,
         task=task,
+        skipped=skipped,
     )
 
 

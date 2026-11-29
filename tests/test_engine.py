@@ -7,6 +7,7 @@ import pytest
 
 from bilidown.bili.errors import DownloadPaused, RiskControlError
 from bilidown.config import Settings
+from bilidown.engine.batch import enqueue_batch
 from bilidown.engine.engine import Engine
 from bilidown.storage.models import (
 
@@ -330,3 +331,53 @@ def test_set_row_phase_merging(tmp_path) -> None:
     engine.repo.set_target_fields(row.id, {"status": ROW_DONE})
     engine._set_row_phase(row.id, "merging")
     assert engine.repo.get_target(row.id).status == ROW_DONE
+
+
+def test_enqueue_batch_skip_existing(tmp_path) -> None:
+    """(P2-1) skip_existing：成品已存在的行被跳过，其余正常入队。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    (dl / "demo").mkdir(parents=True)
+    (dl / "demo" / "P01_P1.mp4").write_bytes(b"old")
+    task = make_task(save_dir=str(dl))
+    rows = [make_row("t1", 1), make_row("t1", 2)]
+    result = enqueue_batch(engine.repo, task, rows, settings=engine.settings, skip_existing=True)
+    assert result.skipped == 1
+    assert result.added == 1
+    assert result.task_id == task.id
+    saved = engine.repo.list_targets(task.id)
+    assert len(saved) == 1
+    assert saved[0].page_no == 2
+
+
+def test_enqueue_batch_skip_existing_all(tmp_path) -> None:
+    """(P2-1) skip_existing：全部已存在时不创建任务。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    (dl / "demo").mkdir(parents=True)
+    (dl / "demo" / "P01_P1.mp4").write_bytes(b"old")
+    (dl / "demo" / "P02_P2.mp4").write_bytes(b"old")
+    task = make_task(save_dir=str(dl))
+    rows = [make_row("t1", 1), make_row("t1", 2)]
+    result = enqueue_batch(engine.repo, task, rows, settings=engine.settings, skip_existing=True)
+    assert result.task_id == ""
+    assert result.skipped == 2
+    assert result.task is None
+    assert engine.repo.list_tasks() == []
+
+
+def test_enqueue_batch_keeps_existing_by_default(tmp_path) -> None:
+    """(P2-1) 默认不跳过已存在文件。"""
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    dl = tmp_path / "dl"
+    (dl / "demo").mkdir(parents=True)
+    (dl / "demo" / "P01_P1.mp4").write_bytes(b"old")
+    task = make_task(save_dir=str(dl))
+    rows = [make_row("t1", 1), make_row("t1", 2)]
+    result = enqueue_batch(engine.repo, task, rows, settings=engine.settings)
+    assert result.skipped == 0
+    assert result.added == 2
+

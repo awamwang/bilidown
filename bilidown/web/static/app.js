@@ -766,15 +766,24 @@ async function submitNewTask() {
     cover: $("#in-cover").checked,
     danmaku: $("#in-danmaku").checked,
     subtitle: $("#in-subtitle").checked,
+    skip_existing: $("#in-skip-existing").checked,
   };
   const selected = S.preview && S.previewUrl === url ? checkedPreviewKeys() : [];
   const btn = $("#btn-enqueue");
   btn.disabled = true;
   try {
     const result = await api("POST", "/api/enqueue", { url, options, selected });
-    toast(result.merged
-      ? t("toast.task_merged")
-      : t("toast.task_added", { added: result.added, dup: result.duplicate }));
+    let msg;
+    if (result.added === 0 && result.skipped > 0) {
+      msg = t("toast.all_skipped", { n: result.skipped });
+    } else if (result.skipped > 0) {
+      msg = t("toast.task_added_skipped", { added: result.added, dup: result.duplicate, skipped: result.skipped });
+    } else {
+      msg = result.merged
+        ? t("toast.task_merged")
+        : t("toast.task_added", { added: result.added, dup: result.duplicate });
+    }
+    toast(msg);
     $("#dlg-new").close();
     refreshTasks();
   } catch (e) {
