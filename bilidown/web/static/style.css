@@ -185,6 +185,36 @@ body {
 
 .task-list { display: flex; flex-direction: column; gap: 12px; }
 
+/* ---------- list header: filter tabs + bulk actions ---------- */
+
+.list-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.filter-tabs {
+  display: inline-flex; gap: 2px; padding: 3px;
+  background: var(--surface-2); border-radius: 999px;
+}
+.filter-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: transparent; color: var(--text-2);
+  font-size: 13px; font-family: inherit;
+  padding: 5px 14px; border-radius: 999px; cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.filter-tab:hover { color: var(--text); }
+.filter-tab.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+[data-theme="dark"] .filter-tab.active { background: var(--surface-3); }
+.filter-count {
+  font-size: 11px; line-height: 16px; min-width: 18px;
+  padding: 0 5px; border-radius: 999px;
+  background: var(--surface-3); color: var(--text-2);
+  text-align: center;
+}
+.filter-tab.active .filter-count { background: var(--primary-weak); color: var(--primary); }
+.list-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
 /* ---------- task card ---------- */
 
 .task {

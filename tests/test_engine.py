@@ -171,3 +171,36 @@ async def test_retry_row_from_failed(tmp_path) -> None:
     assert engine.retry_row(row.id) is True
     assert engine.repo.get_target(row.id).status == ROW_QUEUED
     assert engine.retry_row(row.id) is False
+
+
+async def test_delete_tasks_by_scope(tmp_path) -> None:
+    events: list = []
+    engine = make_engine(tmp_path, events)
+    for tid in ("t-done", "t-fail", "t-queue"):
+        engine.repo.add_task(make_task(task_id=tid, save_dir=str(tmp_path / "dl")))
+    engine.repo.add_targets(
+        "t-done",
+        [DownloadTarget(id=0, task_id="t-done", content_id="BV1test00000:1", status=ROW_DONE, bvid="BV1test00000", page_no=1, cid=1, title="demo", part="P1")],
+    )
+    engine.repo.add_targets(
+        "t-fail",
+        [DownloadTarget(id=0, task_id="t-fail", content_id="BV1test00000:1", status=ROW_FAILED, bvid="BV1test00000", page_no=1, cid=1, title="demo", part="P1")],
+    )
+    # 不存在的任务（DB 中无行）：task_status 派生为 ROW_QUEUED
+    assert engine.repo.task_status("t-done") == ROW_DONE
+    assert engine.repo.task_status("t-fail") == ROW_FAILED
+    assert len(engine.repo.list_tasks()) == 3
+
+    removed = engine.delete_tasks(ROW_DONE)
+    assert removed == 1
+    assert engine.repo.get_task("t-done") is None
+    assert engine.repo.get_task("t-fail") is not None
+
+    removed = engine.delete_tasks(ROW_FAILED)
+    assert removed == 1
+    assert engine.repo.get_task("t-fail") is None
+    assert engine.repo.get_task("t-queue") is not None
+
+    removed = engine.delete_tasks()
+    assert removed == 1
+    assert engine.repo.list_tasks() == []

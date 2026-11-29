@@ -333,6 +333,14 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         ctx.engine.resume_all()
         return web.json_response({"ok": True})
 
+    @rt.delete("/api/tasks")
+    async def bulk_delete_tasks(request: web.Request) -> web.Response:
+        scope = request.query.get("scope", "all")
+        if scope not in ("all", "done", "failed"):
+            return json_error("invalid scope", status=400)
+        removed = ctx.engine.delete_tasks(None if scope == "all" else scope)
+        return web.json_response({"ok": True, "removed": removed})
+
     def options_from(body: dict[str, Any]) -> EnqueueOptions:
         return EnqueueOptions(
             save_dir=str(body.get("save_dir") or ctx.settings.save_dir or default_save_dir()),

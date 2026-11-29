@@ -389,6 +389,22 @@ class Engine:
         self.repo.delete_task(task_id)
         self.emit("task", {"task_id": task_id, "action": "delete"})
 
+    def delete_tasks(self, status: Optional[str] = None) -> int:
+        """按派生任务状态批量删除；status 为 None 时删除全部。返回删除条数。
+
+        注意：Task.status 落库后不回写，真实状态由行状态派生（repo.task_status）。
+        """
+        removed = 0
+        for task in self.repo.list_tasks():
+            if status is None:
+                self.delete_task(task.id)
+                removed += 1
+            elif self.repo.list_targets(task.id) and self.repo.task_status(task.id) == status:
+                # 守卫：零行任务派生状态为 done（derive_task_status 空集语义），不参与按状态清理
+                self.delete_task(task.id)
+                removed += 1
+        return removed
+
     def task_snapshot(self, task: Task) -> dict[str, Any]:
         rows = self.repo.list_targets(task.id)
         counts = self.repo.task_counts(task.id)

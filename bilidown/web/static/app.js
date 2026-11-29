@@ -13,6 +13,7 @@ const S = {
   uploads: { mid: 0, pn: 1, total: 0, bvids: [] },
   qualityOptions: [127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16],
   lastTaskSig: "",
+  filter: "all",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -92,6 +93,8 @@ function applyStaticI18n() {
   $("#dlg-rows-title").textContent = t("row.title");
   $("#btn-theme").setAttribute("aria-label", t("nav.theme"));
   $("#btn-theme").title = t("nav.theme");
+  $("#btn-pause-all").textContent = t("action.pause_all");
+  $("#btn-resume-all").textContent = t("action.resume_all");
 }
 
 function toggleTheme() {
@@ -107,6 +110,46 @@ function bindTopbar() {
   $("#btn-settings").onclick = () => openSettings();
   $("#btn-login").onclick = () => openLogin();
   $("#btn-theme").onclick = () => toggleTheme();
+  $("#btn-pause-all").onclick = async () => {
+    try { await api("POST", "/api/pause-all"); toast(t("toast.paused_all")); refreshTasks(); }
+    catch (e) { toast(t("common.error", { reason: e.message }), true); }
+  };
+  $("#btn-resume-all").onclick = async () => {
+    try {
+      await api("POST", "/api/resume-all");
+      $("#risk-banner").classList.add("hidden");
+      toast(t("toast.resumed_all"));
+      refreshTasks();
+    } catch (e) { toast(t("common.error", { reason: e.message }), true); }
+  };
+  $("#btn-clear").onclick = () => bulkClear();
+}
+
+function updateListActions() {
+  const active = S.tasks.filter((x) => ACTIVE_STATUSES.includes(x.status));
+  const pausable = active.some((x) => ["downloading", "queued", "merging"].includes(x.status));
+  const resumable = active.some((x) => x.status === "paused");
+  $("#btn-pause-all").disabled = !pausable;
+  $("#btn-resume-all").disabled = !resumable;
+  const clear = $("#btn-clear");
+  if (S.filter === "done") { clear.classList.remove("hidden"); clear.textContent = t("action.clear_done"); }
+  else if (S.filter === "failed") { clear.classList.remove("hidden"); clear.textContent = t("action.clear_failed"); }
+  else if (S.filter === "all") { clear.classList.remove("hidden"); clear.textContent = t("action.clear_all"); }
+  else { clear.classList.add("hidden"); }
+}
+
+async function bulkClear() {
+  const scope = S.filter === "done" || S.filter === "failed" || S.filter === "all" ? S.filter : "";
+  if (!scope) return;
+  if (!confirm(t("action.confirm_clear_" + scope))) return;
+  try {
+    const data = await api("DELETE", "/api/tasks?scope=" + scope);
+    S.lastTaskSig = "";
+    toast(t("toast.cleared", { n: data.removed ?? 0 }));
+    refreshTasks();
+  } catch (e) {
+    toast(t("common.error", { reason: e.message }), true);
+  }
 }
 
 function bindDialogs() {
@@ -190,23 +233,67 @@ function statusBadge(status) {
   return `<span class="badge ${esc(status)}">${esc(t("status." + status))}</span>`;
 }
 
+const ACTIVE_STATUSES = ["downloading", "queued", "merging", "paused"];
+
+function taskMatchesFilter(task, filter) {
+  if (filter === "active") return ACTIVE_STATUSES.includes(task.status);
+  if (filter === "done") return task.status === "done";
+  if (filter === "failed") return task.status === "failed";
+  return true;
+}
+
+function renderFilterTabs(counts) {
+  const tabs = [
+    { key: "all", label: t("filter.all"), count: S.tasks.length },
+    { key: "active", label: t("filter.active"), count: counts.active },
+    { key: "done", label: t("filter.done"), count: counts.done },
+    { key: "failed", label: t("filter.failed"), count: counts.failed },
+  ];
+  $("#filter-tabs").innerHTML = tabs.map((tab) => `
+    <button class="filter-tab ${S.filter === tab.key ? "active" : ""}" data-filter="${tab.key}">
+      ${esc(tab.label)}<span class="filter-count">${tab.count}</span>
+    </button>`).join("");
+  $$("#filter-tabs .filter-tab").forEach((btn) => {
+    btn.onclick = () => { S.filter = btn.dataset.filter; renderTasks(); };
+  });
+}
+
 function renderTasks() {
   const list = $("#task-list");
   const empty = $("#empty-state");
-  if (!S.tasks.length) {
+  const header = $("#list-header");
+  const hasTasks = S.tasks.length > 0;
+  header.classList.toggle("hidden", !hasTasks);
+  if (!hasTasks) {
     list.innerHTML = "";
     empty.classList.remove("hidden");
+    empty.textContent = t("task.empty");
+    S.lastTaskSig = "";
+    return;
+  }
+  const counts = {
+    active: S.tasks.filter((x) => taskMatchesFilter(x, "active")).length,
+    done: S.tasks.filter((x) => x.status === "done").length,
+    failed: S.tasks.filter((x) => x.status === "failed").length,
+  };
+  renderFilterTabs(counts);
+  updateListActions();
+  const shown = S.tasks.filter((x) => taskMatchesFilter(x, S.filter));
+  if (!shown.length) {
+    list.innerHTML = "";
+    empty.classList.remove("hidden");
+    empty.textContent = t("task.filter_empty");
     S.lastTaskSig = "";
     return;
   }
   empty.classList.add("hidden");
   // 数据没变就不重建 DOM：轮询每 2s 一次，全量 innerHTML 会重插封面 img
   // （加载间隙占位闪烁 → 布局抖动）并打断按钮悬停/焦点。签名一致直接返回。
-  const sig = JSON.stringify(S.tasks);
-  if (sig === S.lastTaskSig && list.children.length === S.tasks.length) return;
+  const sig = S.filter + "|" + JSON.stringify(S.tasks);
+  if (sig === S.lastTaskSig && list.children.length === shown.length) return;
   S.lastTaskSig = sig;
   const riskPaused = !$("#risk-banner").classList.contains("hidden");
-  list.innerHTML = S.tasks.map((task) => {
+  list.innerHTML = shown.map((task) => {
     const c = task.counts || {};
     const total = c.total || 0;
     const done = c.done || 0;
