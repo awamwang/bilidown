@@ -12,6 +12,7 @@ const S = {
   fav: { folders: [], folderId: 0, pn: 1, total: 0, bvids: [] },
   uploads: { mid: 0, pn: 1, total: 0, bvids: [] },
   qualityOptions: [127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16],
+  lastTaskSig: "",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -184,9 +185,15 @@ function renderTasks() {
   if (!S.tasks.length) {
     list.innerHTML = "";
     empty.classList.remove("hidden");
+    S.lastTaskSig = "";
     return;
   }
   empty.classList.add("hidden");
+  // 数据没变就不重建 DOM：轮询每 2s 一次，全量 innerHTML 会重插封面 img
+  // （加载间隙占位闪烁 → 布局抖动）并打断按钮悬停/焦点。签名一致直接返回。
+  const sig = JSON.stringify(S.tasks);
+  if (sig === S.lastTaskSig && list.children.length === S.tasks.length) return;
+  S.lastTaskSig = sig;
   const riskPaused = !$("#risk-banner").classList.contains("hidden");
   list.innerHTML = S.tasks.map((task) => {
     const c = task.counts || {};
@@ -196,7 +203,7 @@ function renderTasks() {
     const pct = total ? Math.round((done / total) * 100) : 0;
     const barCls = task.status === "done" ? "done" : (failed && task.status === "failed" ? "failed" : "");
     const cover = task.cover
-      ? `<img class="task-cover" loading="lazy" src="${esc(task.cover)}" onerror="this.style.display='none'">`
+      ? `<img class="task-cover" loading="lazy" referrerpolicy="no-referrer" src="${esc(task.cover)}" onerror="this.style.visibility='hidden'">`
       : `<div class="task-cover placeholder">${esc(t("dialog.attach_cover"))}</div>`;
     const actions = [];
     if (task.status === "downloading" || task.status === "queued" || task.status === "merging") {
