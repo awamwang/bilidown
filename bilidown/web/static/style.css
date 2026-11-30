@@ -40,6 +40,10 @@
   --r-md: 8px;
   --r-sm: 6px;
 
+  /* 所有弹窗统一宽度，避免打开不同弹窗时宽度跳动 */
+  --dlg-w: 760px;
+  --dlg-w-sm: 420px;
+
   color-scheme: light;
 }
 
@@ -327,15 +331,17 @@ body {
 .dlg {
   background: var(--surface); color: var(--text);
   border: 1px solid var(--border); border-radius: 14px;
-  padding: 0; min-width: 460px; max-width: 92vw;
+  padding: 0; width: min(var(--dlg-w), 92vw); max-width: 92vw;
   max-height: 88vh;
   box-shadow: var(--shadow-lg);
 }
-.dlg-wide { width: min(760px, 92vw); min-width: 640px; }
-.dlg-sm { min-width: 360px; }
+/* 保留类名兼容旧引用；宽度已由 --dlg-w 统一，不再单独设宽 */
+.dlg-wide { min-width: 0; }
+/* 仅确认弹窗例外：一句话提示，宽弹窗会显得空 */
+.dlg-sm { width: min(var(--dlg-w-sm), 92vw); }
 .confirm-msg { margin: 0; font-size: 14px; line-height: 1.6; }
 .confirm-check {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
   font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none;
 }
 .confirm-check input { accent-color: var(--primary); width: 15px; height: 15px; cursor: pointer; }
