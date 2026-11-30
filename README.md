@@ -60,14 +60,16 @@ codesign --force --deep --sign - dist/BiliDown.app   # ad-hoc 签名，本机可
 ```
 
 > 分发到其它 Mac 时 ad-hoc 签名仍会触发 Gatekeeper 提示；正式分发需 Developer ID 签名与公证。本机若提示“无法打开”，可执行 `xattr -cr dist/BiliDown.app`。
+> 首次写入下载 / 桌面 / 文稿目录时，macOS 会弹出文件访问权限请求（TCC），允许即可；误拒后在「系统设置 → 隐私与安全性 → 文件与文件夹」中重新授权。
 > 图标源变更时用 `.venv/bin/python assets/gen_icon.py` 重新生成 `.png/.ico/.icns`。
 
 调试可设环境变量：`BILIDOWN_NO_BROWSER=1`（不打开窗口，仅起服务）、`BILIDOWN_HOME=<dir>`（数据目录）。
 
 ## 数据
 
-- 数据目录：Windows `%LOCALAPPDATA%\BiliDown` / macOS、Linux `~/.bilidown`（均可用 `BILIDOWN_HOME` 覆盖）：`settings.json`、`bilidown.db`（SQLite）、cookie
-- 下载目录：默认 `Downloads\BiliDown`，设置中可改
+- 数据目录：Windows `%LOCALAPPDATA%\BiliDown`；macOS `~/Library/Application Support/BiliDown`（若旧版 `~/.bilidown` 已存在则继续沿用）；Linux `~/.bilidown`。均可用 `BILIDOWN_HOME` 覆盖。内含 `settings.json`、`bilidown.db`（SQLite）、cookie
+- 下载目录：默认 `~/Downloads/BiliDown`，设置中可改；支持 `~` 与环境变量（如 `~/Movies/BiliDown`）
+- 单实例：同一数据目录同时只允许一个桌面实例。重复启动会唤起已有窗口（主实例是无窗口模式时直接退出）。锁为内核文件锁（`bilidown.lock`），进程崩溃或被强杀后由系统自动释放，无需手工清理
 
 ## 目录
 

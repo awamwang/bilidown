@@ -76,19 +76,36 @@ async function copyText(text) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch (e) {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
-    } catch (e2) {
-      return false;
-    }
+    // 桌面壳或非安全上下文下 navigator.clipboard 可能不可用，继续回退
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (ok) return true;
+  } catch (e2) {
+    // 继续回退到主进程写入
+  }
+  try {
+    await api("POST", "/api/clipboard/copy", { text });
+    return true;
+  } catch (e3) {
+    return false;
+  }
+}
+
+// 桌面壳里 window.open 不可靠，统一交给主进程用系统浏览器打开
+async function openExternal(url) {
+  if (!url) return;
+  try {
+    await api("POST", "/api/open-url", { url });
+  } catch (e) {
+    window.open(url, "_blank");
   }
 }
 
@@ -505,7 +522,7 @@ async function taskAction(id, act, btn) {
       return;
     }
     else if (act === "open-origin") {
-      window.open(originUrl(task), "_blank");
+      openExternal(originUrl(task));
       return;
     }
     else if (act === "delete") {
@@ -631,7 +648,7 @@ function bindRowButtons() {
     btn.onclick = () => {
       const page = parseInt(btn.dataset.page, 10) || 1;
       const url = `https://www.bilibili.com/video/${btn.dataset.video}` + (page > 1 ? `?p=${page}` : "");
-      window.open(url, "_blank");
+      openExternal(url);
     };
   });
 }

@@ -18,7 +18,7 @@ from ..bili.errors import (
     RiskControlError,
 )
 from ..bili.video import VideoInfo, fetch_video
-from ..config import Settings
+from ..config import Settings, expand_path
 from ..storage.models import (
     ROW_DONE,
     ROW_DOWNLOADING,
@@ -505,8 +505,8 @@ class Engine:
             except OSError:
                 pass
         try:
-            sd = Path(task.save_dir)
-            if sd.is_dir() and not any(sd.iterdir()):
+            sd = expand_path(task.save_dir) if str(task.save_dir or "").strip() else None
+            if sd is not None and sd.is_dir() and not any(sd.iterdir()):
                 sd.rmdir()
                 removed += 1
         except (OSError, ValueError):
@@ -520,10 +520,9 @@ class Engine:
         名字里也没有行 ID，不会误删。
         """
         removed = 0
-        try:
-            save_dir = Path(task.save_dir)
-        except (TypeError, ValueError):
+        if not str(task.save_dir or "").strip():
             return 0
+        save_dir = expand_path(task.save_dir)
         if not save_dir.is_dir():
             return 0
         for row in rows:

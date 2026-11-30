@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import re
+import shutil
 import subprocess
 import sys
+import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -21,7 +25,7 @@ from ..bili.video import (
     parse_url,
     resolve_redirect,
 )
-from ..config import Settings, default_save_dir
+from ..config import Settings, default_save_dir, expand_path
 from ..engine.batch import (
     EnqueueOptions,
     build_bangumi_batch,
@@ -35,7 +39,12 @@ from ..i18n import load
 from ..engine.dash_runner import DEFAULT_TEMPLATES
 from ..naming import dir_of_template, render_template
 from ..storage.repository import Repository
-from .clipboard_watch import ClipboardWatcher, classify_clipboard_text, read_clipboard_text
+from .clipboard_watch import (
+    ClipboardWatcher,
+    classify_clipboard_text,
+    read_clipboard_text,
+    write_clipboard_text,
+)
 from .hub import AuthStatus
 
 
@@ -55,7 +64,7 @@ def json_error(message: str, status: int = 400) -> web.Response:
 
 def resolve_reveal_target(raw: str) -> Optional[Path]:
     """解析 reveal 目标：路径不存在时回退到父目录；父目录也不存在返回 None。"""
-    p = Path(raw).expanduser()
+    p = expand_path(raw)
     if p.exists():
         return p
     if p.parent.exists():
@@ -71,21 +80,34 @@ def reveal_in_file_manager(path: Path, select: bool) -> None:
             subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S603,S607
         else:
             subprocess.Popen(f'explorer "{path}"')  # noqa: S603,S607
-    elif sys.platform == "darwin":
-        args = ["open", "-R", str(path)] if select else ["open", str(path)]
+        return
+    if sys.platform == "darwin":
+        # 用绝对路径兜底：从 Finder 启动时 PATH 不一定包含 /usr/bin
+        opener = shutil.which("open") or "/usr/bin/open"
+        args = [opener, "-R", str(path)] if select else [opener, str(path)]
         subprocess.Popen(args)  # noqa: S603,S607
-    else:
+        return
+    target = str(path if path.is_dir() else path.parent)
+    dbus = shutil.which("dbus-send")
+    if dbus:
         try:
             subprocess.Popen([  # noqa: S603,S607
-                "dbus-send", "--print-reply",
+                dbus, "--print-reply",
                 "--dest=org.freedesktop.FileManager1",
                 "/org/freedesktop/FileManager1",
                 "org.freedesktop.FileManager1.ShowItems",
                 f"array:string:{path.as_uri()}",
                 "string:",
             ])
+            return
         except OSError:
-            subprocess.Popen(["xdg-open", str(path if path.is_dir() else path.parent)])  # noqa: S603,S607
+            pass
+    subprocess.Popen([shutil.which("xdg-open") or "xdg-open", target])  # noqa: S603,S607
+
+
+def open_external_url(url: str) -> None:
+    """用系统默认浏览器打开外部链接（桌面壳内 window.open 不可靠）。"""
+    webbrowser.open(url)
 
 
 async def read_json(request: web.Request) -> dict[str, Any]:
@@ -135,7 +157,7 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
                 info = await fetch_video_by_aid(client, link.aid)
                 link.bvid = info.bvid
             opts = EnqueueOptions(
-                save_dir=str(body.get("save_dir") or ctx.settings.save_dir or default_save_dir()),
+                save_dir=str(expand_path(body.get("save_dir") or ctx.settings.save_dir or default_save_dir())),
                 quality=str(body.get("quality") or ctx.settings.preferred_quality),
                 codec=str(body.get("codec") or ctx.settings.video_codec),
                 audio_only=bool(body.get("audio_only", False)),
@@ -329,7 +351,10 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
                 except (TypeError, ValueError):
                     pass
             elif isinstance(current, str):
-                setattr(ctx.settings, key, str(value))
+                text = str(value)
+                if key == "save_dir" and text.strip():
+                    text = str(expand_path(text))
+                setattr(ctx.settings, key, text)
         ctx.settings.save(ctx.data_dir)
         ctx.engine.emit("settings", {"updated": sorted(k for k in body if k in known)})
         return web.json_response(ctx.settings.to_dict())
@@ -449,12 +474,33 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         reveal_in_file_manager(target, select)
         return web.json_response({"ok": True})
 
+    @rt.post("/api/open-url")
+    async def open_url(request: web.Request) -> web.Response:
+        try:
+            body = await read_json(request)
+        except ValueError as exc:
+            return json_error(str(exc))
+        url = str(body.get("url") or "").strip()
+        if not re.match(r"^https?://", url, re.IGNORECASE):
+            return json_error("invalid url")
+        await asyncio.to_thread(open_external_url, url)
+        return web.json_response({"ok": True})
+
+    @rt.post("/api/clipboard/copy")
+    async def copy_to_clipboard(request: web.Request) -> web.Response:
+        try:
+            body = await read_json(request)
+        except ValueError as exc:
+            return json_error(str(exc))
+        text = str(body.get("text") or "")
+        if not await asyncio.to_thread(write_clipboard_text, text):
+            return json_error("clipboard unavailable", status=503)
+        return web.json_response({"ok": True})
+
     @rt.get("/api/disk")
     async def disk_usage_api(request: web.Request) -> web.Response:
-        import shutil
-
         raw = request.query.get("path", "").strip() or ctx.settings.save_dir
-        probe = Path(raw)
+        probe = expand_path(raw)
         while not probe.exists():
             parent = probe.parent
             if parent == probe:
@@ -484,7 +530,7 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
 
     def options_from(body: dict[str, Any]) -> EnqueueOptions:
         return EnqueueOptions(
-            save_dir=str(body.get("save_dir") or ctx.settings.save_dir or default_save_dir()),
+            save_dir=str(expand_path(body.get("save_dir") or ctx.settings.save_dir or default_save_dir())),
             quality=str(body.get("quality") or ctx.settings.preferred_quality),
             codec=str(body.get("codec") or ctx.settings.video_codec),
             audio_only=bool(body.get("audio_only", False)),

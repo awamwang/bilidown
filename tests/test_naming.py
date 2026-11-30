@@ -69,3 +69,20 @@ def test_dir_of_template_plain_template() -> None:
 def test_dir_of_template_sanitizes_segments() -> None:
     d = dir_of_template(Path("/save"), "{up}/{title}.mp4", {"up": "..", "title": "x"})
     assert ".." not in str(d)
+
+
+def test_sanitize_clips_multibyte_to_utf8_limit() -> None:
+    # 120 个汉字 = 360 字节，必须压到 APFS 单文件名上限（255 字节）以内
+    result = sanitize("视" * 300)
+    assert result
+    assert len(result.encode("utf-8")) <= 240
+
+
+def test_sanitize_keeps_ascii_length_limit() -> None:
+    assert len(sanitize("a" * 300)) == 120
+
+
+def test_build_path_expands_home(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = build_path(Path("~/videos"), "{title}.mp4", {"title": "t"}, "mp4")
+    assert path == tmp_path / "videos" / "t.mp4"

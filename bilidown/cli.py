@@ -27,7 +27,7 @@ from .bili.video import (
     parse_url,
     resolve_redirect,
 )
-from .config import Settings, default_data_dir, default_save_dir
+from .config import Settings, default_data_dir, default_save_dir, expand_path
 from .engine.downloader import ChunkedDownload
 from .engine.merger import extract_audio, find_ffmpeg, merge_av, remux_single
 from .naming import sanitize, unique_path
@@ -70,7 +70,7 @@ async def cmd_download(args: argparse.Namespace) -> int:
     settings = Settings.load(data_dir)
     if args.out:
         settings.save_dir = args.out
-    save_dir = Path(settings.save_dir or default_save_dir())
+    save_dir = expand_path(settings.save_dir or default_save_dir())
     client = make_client(settings, data_dir)
     exit_code = 0
     try:

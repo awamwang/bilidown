@@ -2,27 +2,42 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
+
+
+def expand_path(raw: str | Path) -> Path:
+    """展开 ``~`` 与环境变量（``$HOME`` / ``%USERPROFILE%``），返回 Path。
+
+    空输入返回当前目录；调用方应自行判断是否需要默认值。
+    """
+    text = str(raw or "").strip()
+    return Path(os.path.expandvars(text)).expanduser()
 
 
 def default_data_dir() -> Path:
     env = os.environ.get("BILIDOWN_HOME")
     if env:
-        return Path(env)
+        return expand_path(env)
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA")
         if base:
             return Path(base) / "BiliDown"
+        return Path.home() / "AppData" / "Local" / "BiliDown"
+    if sys.platform == "darwin":
+        # macOS 规范位置；兼容旧版本写在 ~/.bilidown 的数据
+        legacy = Path.home() / ".bilidown"
+        standard = Path.home() / "Library" / "Application Support" / "BiliDown"
+        if standard.exists() or not legacy.is_dir():
+            return standard
+        return legacy
+    # Linux / 其它类 Unix 沿用原位置，避免破坏已有用户
     return Path.home() / ".bilidown"
 
 
 def default_save_dir() -> str:
-    home = Path.home()
-    downloads = home / "Downloads"
-    if downloads.is_dir():
-        return str(downloads / "BiliDown")
-    return str(home / "Downloads" / "BiliDown")
+    return str(Path.home() / "Downloads" / "BiliDown")
 
 
 @dataclass

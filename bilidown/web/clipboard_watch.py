@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
+import subprocess
 import sys
 from typing import Callable, Optional
 
@@ -8,6 +11,14 @@ from ..bili.video import parse_url
 
 POLL_INTERVAL = 1.2
 MAX_TEXT_LEN = 512
+
+
+def _which_abs(candidate: str) -> Optional[str]:
+    """优先使用给定的绝对路径，否则退回 PATH 查找。"""
+    if os.path.isabs(candidate):
+        return candidate if os.path.exists(candidate) else None
+    return shutil.which(candidate)
+
 
 if sys.platform == "win32":
     import ctypes
@@ -38,10 +49,75 @@ if sys.platform == "win32":
                 _kernel32.GlobalUnlock(handle)
         finally:
             _user32.CloseClipboard()
+
+    def write_clipboard_text(text: str) -> bool:
+        # Windows 侧由前端 navigator.clipboard / execCommand 负责写入
+        return False
+
+    CLIPBOARD_AVAILABLE = True
+
+elif sys.platform == "darwin":
+    def read_clipboard_text() -> str:
+        exe = _which_abs("/usr/bin/pbpaste")
+        if not exe:
+            return ""
+        try:
+            out = subprocess.run([exe], capture_output=True, timeout=2, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return out.stdout.decode("utf-8", "replace")
+
+    def write_clipboard_text(text: str) -> bool:
+        exe = _which_abs("/usr/bin/pbcopy")
+        if not exe:
+            return False
+        try:
+            subprocess.run([exe], input=text.encode("utf-8"), timeout=2, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return True
+
+    CLIPBOARD_AVAILABLE = True
+
 else:
+    _READ_TOOLS = (
+        ("wl-paste", ["--no-newline"]),
+        ("xclip", ["-selection", "clipboard", "-o"]),
+        ("xsel", ["--clipboard", "--output"]),
+    )
+    _WRITE_TOOLS = (
+        ("wl-copy", []),
+        ("xclip", ["-selection", "clipboard"]),
+        ("xsel", ["--clipboard", "--input"]),
+    )
 
     def read_clipboard_text() -> str:
+        for tool, args in _READ_TOOLS:
+            exe = shutil.which(tool)
+            if not exe:
+                continue
+            try:
+                out = subprocess.run([exe, *args], capture_output=True, timeout=2, check=False)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            return out.stdout.decode("utf-8", "replace")
         return ""
+
+    def write_clipboard_text(text: str) -> bool:
+        for tool, args in _WRITE_TOOLS:
+            exe = shutil.which(tool)
+            if not exe:
+                continue
+            try:
+                subprocess.run([exe, *args], input=text.encode("utf-8"), timeout=2, check=False)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            return True
+        return False
+
+    CLIPBOARD_AVAILABLE = bool(
+        shutil.which("wl-paste") or shutil.which("xclip") or shutil.which("xsel")
+    )
 
 
 WATCH_KINDS = ("video", "bangumi", "collection", "favlist", "space", "short")
@@ -69,7 +145,7 @@ class ClipboardWatcher:
 
     @property
     def available(self) -> bool:
-        return sys.platform == "win32"
+        return CLIPBOARD_AVAILABLE
 
     @property
     def running(self) -> bool:

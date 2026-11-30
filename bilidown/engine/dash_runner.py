@@ -17,7 +17,7 @@ from ..bili.playurl import (
     parse_target_qn,
 )
 from ..bili.video import VideoInfo, fetch_video
-from ..config import Settings
+from ..config import Settings, expand_path
 from ..engine.attachments import attach_extras
 from ..engine.downloader import ChunkedDownload
 from ..engine.merger import extract_audio, merge_av, remux_single
@@ -135,7 +135,7 @@ async def execute_row(
             codec=codec,
             audio_preference=settings.audio_track,
         )
-    save_dir = Path(task.save_dir)
+    save_dir = expand_path(task.save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
     final = final_path(task, row, settings, info)
     stem = final.stem
