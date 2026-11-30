@@ -331,7 +331,7 @@ body {
   max-height: 88vh;
   box-shadow: var(--shadow-lg);
 }
-.dlg-wide { min-width: 640px; }
+.dlg-wide { width: min(760px, 92vw); min-width: 640px; }
 .dlg-sm { min-width: 360px; }
 .confirm-msg { margin: 0; font-size: 14px; line-height: 1.6; }
 .confirm-check {
@@ -342,9 +342,13 @@ body {
 .dlg::backdrop { background: var(--backdrop); backdrop-filter: blur(2px); }
 .dlg-head {
   display: flex; justify-content: space-between; align-items: center;
+  gap: 12px;
   padding: 14px 18px; border-bottom: 1px solid var(--border);
   font-weight: 600; font-size: 15px;
 }
+/* 明细弹窗标题会带任务名，过长时省略而不是把弹窗撑宽 */
+.dlg-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-head > .icon-btn { flex: none; }
 .dlg-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
 .dlg-foot {
   display: flex; gap: 8px; justify-content: flex-end; align-items: center;

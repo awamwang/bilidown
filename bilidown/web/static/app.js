@@ -553,6 +553,13 @@ async function revealPath(path, select) {
 async function openRows(taskId) {
   S.rowsTaskId = taskId;
   S.lastRowsSig = "";
+  // 标题带上任务名，否则多个任务的文件弹窗看起来一模一样
+  const task = S.tasks.find((x) => x.id === taskId);
+  const head = $("#dlg-rows-title");
+  head.textContent = task
+    ? `${t("row.title")} · ${task.title}`
+    : t("row.title");
+  head.title = task ? task.title : "";
   await refreshRows();
   $("#dlg-rows").showModal();
   // 打开期间 1s 拉一次行状态：形状没变就只改 data-mark 元素，不重建 DOM（不打断按钮悬停）
