@@ -78,7 +78,7 @@
     </div>
     <label class="full"><span data-i18n="dialog.save_dir"></span><input id="in-save-dir" class="input"></label>
 <div class="disk-info" id="new-disk"></div>
-      <div class="disk-info hidden" id="new-save-path"></div>
+      <div class="dir-chips hidden" id="dir-chips"></div>
   </div>
   <div class="dlg-foot">
     <button class="btn primary" id="btn-enqueue"></button>
@@ -101,6 +101,7 @@
     <div id="sources-fav" class="sources-panel">
       <div id="fav-hint" class="meta hidden"></div>
       <div id="fav-folders" class="chip-row"></div>
+      <div class="pick-all hidden" id="fav-all-row"><input type="checkbox" id="fav-all"><span data-i18n="dialog.select_all"></span></div>
       <div id="fav-items" class="pick-list"></div>
     </div>
     <div id="sources-uploads" class="sources-panel hidden">
@@ -108,6 +109,7 @@
         <input id="in-mid" class="input">
         <button class="btn ghost" id="btn-load-uploads"></button>
       </div>
+      <div class="pick-all hidden" id="uploads-all-row"><input type="checkbox" id="uploads-all"><span data-i18n="dialog.select_all"></span></div>
       <div id="uploads-items" class="pick-list"></div>
     </div>
   </div>

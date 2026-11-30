@@ -416,10 +416,30 @@ label.full { grid-column: 1 / -1; }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 
 .settings-page { display: flex; flex-direction: column; gap: 12px; }
+#dlg-settings .dlg-body { height: min(480px, 65vh); }
 .disk-info {
   margin-top: -6px; min-height: 14px;
   color: var(--text-2); font-size: 12px;
 }
+.dir-chips {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  margin-top: -6px; min-height: 0;
+}
+.dir-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 2px 6px;
+  font-size: 12px; color: var(--text-2); max-width: 240px;
+}
+.dir-chip .dir-chip-name {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dir-chip-x {
+  display: none; border: none; background: none; cursor: pointer;
+  color: var(--text-3); font-size: 13px; line-height: 1; padding: 0 2px;
+}
+.dir-chip:hover .dir-chip-x { display: inline; }
+.dir-chip-x:hover { color: var(--red); }
 .conn-row { display: flex; align-items: center; gap: 10px; }
 .tpl-preview {
   margin-top: -6px; padding: 6px 10px;
@@ -484,6 +504,8 @@ label.full { grid-column: 1 / -1; }
 .pick-item .pick-sub { color: var(--text-3); font-size: 12px; flex: none; }
 .pick-item.disabled { opacity: 0.45; cursor: default; }
 .pick-more { align-self: center; margin-top: 4px; }
+.pick-all { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); margin: -2px 0 -2px 2px; cursor: pointer; }
+.pick-all input { accent-color: var(--primary); }
 
 /* ---------- sources panel ---------- */
 

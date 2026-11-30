@@ -228,7 +228,7 @@ function bindDialogs() {
   $("#btn-preview-none").onclick = () => setPreviewChecks(false);
   $("#btn-enqueue").onclick = submitNewTask;
 bindDiskInfo($("#in-save-dir"), $("#new-disk"));
-$("#in-save-dir").addEventListener("input", scheduleSavePathPreview);
+$("#in-save-dir").addEventListener("input", renderDirChips);
 $("#btn-edit-save").onclick = submitEdit;
 bindDiskInfo($("#ed-save-dir"), $("#ed-disk"));
 $("#ed-naming").addEventListener("input", () => {
@@ -242,6 +242,8 @@ $("#ed-naming").addEventListener("input", () => {
     if (e.key === "Enter") { e.preventDefault(); loadUploads(0); }
   });
   $("#btn-enqueue-selected").onclick = enqueueSelected;
+bindPickAll("#fav-all", "#fav-items");
+bindPickAll("#uploads-all", "#uploads-items");
   $("#preview-items").addEventListener("change", updatePreviewCount);
   $("#fav-items").addEventListener("change", updateSourcesCount);
   $("#uploads-items").addEventListener("change", updateSourcesCount);
@@ -670,7 +672,8 @@ function openNewDialog(prefillUrl) {
     S.qualityOptions.map((v) => `<option value="${v}">${esc(t("quality." + v))}</option>`).join("");
   q.value = "max";
   $("#in-url").value = prefillUrl || "";
-  $("#in-save-dir").value = S.settings.save_dir || "";
+  S.newDirBase = S.settings.save_dir || "";
+  $("#in-save-dir").value = S.newDirBase;
   $("#in-save-dir").dispatchEvent(new Event("input"));
   $("#in-audio-format").value = S.settings.audio_format || "m4a";
   $("#in-audio-only").checked = false;
@@ -689,7 +692,6 @@ function hidePreview() {
   $("#preview-area").classList.add("hidden");
   $("#preview-meta").innerHTML = "";
   $("#preview-items").innerHTML = "";
-  $("#new-save-path").classList.add("hidden");
 }
 
 function schedulePreview() {
@@ -749,7 +751,7 @@ function renderPreview() {
     items.innerHTML = "";
   }
   updatePreviewCount();
-  updateSavePathPreview();
+  applySavePath();
   area.classList.remove("hidden");
 }
 
@@ -907,8 +909,6 @@ function bindDiskInfo(inputEl, outEl) {
   update();
 }
 
-let savePathTimer = null;
-
 function previewVars(p) {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
@@ -937,32 +937,54 @@ function previewVars(p) {
   return vars;
 }
 
-function scheduleSavePathPreview() {
-  if (savePathTimer) clearTimeout(savePathTimer);
-  savePathTimer = setTimeout(updateSavePathPreview, 250);
+function setSaveDir(value) {
+  const input = $("#in-save-dir");
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
 }
 
-async function updateSavePathPreview() {
-  const out = $("#new-save-path");
-  const p = S.preview;
-  if (!p || (p.kind !== "video" && p.kind !== "collection" && p.kind !== "bangumi")) {
-    out.classList.add("hidden");
-    return;
+function renderDirChips() {
+  const el = $("#dir-chips");
+  const base = String(S.newDirBase || "").replace(/\\+$/, "");
+  const val = String($("#in-save-dir").value || "").replace(/\\+$/, "");
+  const bp = base.split("\\");
+  const vp = val.split("\\");
+  let segs = [];
+  if (bp.length && vp.length > bp.length &&
+      vp.slice(0, bp.length).join("\\").toLowerCase() === base.toLowerCase()) {
+    segs = vp.slice(bp.length)
+      .map((name, i) => ({ name, i: i + bp.length }))
+      .filter((s) => s.name);
   }
+  el.innerHTML = segs.map((s) => `
+    <span class="dir-chip" data-i="${s.i}" title="${esc(s.name)}">
+      <span class="dir-chip-name">${esc(s.name)}</span>
+      <button class="dir-chip-x" title="${esc(t("action.delete"))}">&times;</button>
+    </span>`).join("");
+  el.classList.toggle("hidden", !segs.length);
+  el.querySelectorAll(".dir-chip-x").forEach((btn) => {
+    btn.onclick = () => {
+      const i = Number(btn.parentElement.dataset.i);
+      const parts = String($("#in-save-dir").value || "").replace(/\\+$/, "").split("\\");
+      parts.splice(i, 1);
+      setSaveDir(parts.join("\\"));
+    };
+  });
+}
+
+async function applySavePath() {
+  const p = S.preview;
+  if (!p || (p.kind !== "video" && p.kind !== "collection" && p.kind !== "bangumi")) return;
+  const url = S.previewUrl;
   try {
     const r = await api("POST", "/api/naming/preview", {
       kind: p.kind,
       vars: previewVars(p),
-      save_dir: $("#in-save-dir").value.trim(),
+      save_dir: String(S.newDirBase || ""),
     });
-    if (r.dir) {
-      out.textContent = t("dialog.save_to") + " " + r.dir + "\\";
-      out.classList.remove("hidden");
-    } else {
-      out.classList.add("hidden");
-    }
+    if (S.previewUrl === url && r.dir) setSaveDir(r.dir);
   } catch (e) {
-    out.classList.add("hidden");
+    /* keep current dir */
   }
 }
 
@@ -975,6 +997,8 @@ function openSources() {
   $("#fav-folders").innerHTML = "";
   $("#fav-items").innerHTML = "";
   $("#uploads-items").innerHTML = "";
+  $("#fav-all-row").classList.add("hidden");
+  $("#uploads-all-row").classList.add("hidden");
   $("#in-mid").value = "";
   $("#sources-count").textContent = "";
   switchSourceTab("fav");
@@ -1038,6 +1062,7 @@ async function loadFavItems(folderId) {
     updateSourcesCount();
   } catch (e) {
     $("#fav-items").innerHTML = `<div class="meta">${esc(t("common.error", { reason: e.message }))}</div>`;
+    updateSourcesCount();
   }
 }
 
@@ -1084,6 +1109,7 @@ async function loadUploads(reset) {
     updateSourcesCount();
   } catch (e) {
     el.innerHTML = `<div class="meta">${esc(t("common.error", { reason: e.message }))}</div>`;
+    updateSourcesCount();
   }
 }
 
@@ -1100,6 +1126,7 @@ function renderPickList(el, items, pn, total, moreFn) {
       <span class="pick-sub">${esc(it.sub || "")}</span>
     </label>`).join("");
   bindPickMore(el, pn, total, moreFn);
+  updateSourcesCount();
 }
 
 function appendPickList(el, items, pn, total, moreFn) {
@@ -1112,6 +1139,7 @@ function appendPickList(el, items, pn, total, moreFn) {
       <span class="pick-sub">${esc(it.sub || "")}</span>
     </label>`).join(""));
   bindPickMore(el, pn, total, moreFn);
+  updateSourcesCount();
 }
 
 function bindPickMore(el, pn, total, moreFn) {
@@ -1129,15 +1157,45 @@ function bindPickMore(el, pn, total, moreFn) {
   }
 }
 
-function sourcesCheckedBvids() {
+function sourcesBoxes() {
   const el = sourceTab === "fav" ? $("#fav-items") : $("#uploads-items");
-  return [...el.querySelectorAll("input[data-key]")].filter((cb) => cb.checked)
-    .map((cb) => cb.dataset.key);
+  return [...el.querySelectorAll("input[data-key]")].filter((cb) => !cb.disabled);
+}
+
+function sourcesCheckedBvids() {
+  return sourcesBoxes().filter((cb) => cb.checked).map((cb) => cb.dataset.key);
 }
 
 function updateSourcesCount() {
-  const n = sourcesCheckedBvids().length;
-  $("#sources-count").textContent = n ? t("sources.selected", { n, total: n }) : "";
+  const boxes = sourcesBoxes();
+  const n = boxes.filter((cb) => cb.checked).length;
+  $("#sources-count").textContent = n ? t("sources.selected", { n, total: boxes.length }) : "";
+  const isFav = sourceTab === "fav";
+  const all = $(isFav ? "#fav-all" : "#uploads-all");
+  const row = $(isFav ? "#fav-all-row" : "#uploads-all-row");
+  if (all && row) {
+    row.classList.toggle("hidden", !boxes.length);
+    all.checked = boxes.length > 0 && n === boxes.length;
+    all.indeterminate = n > 0 && n < boxes.length;
+  }
+}
+
+function bindPickAll(boxSel, listSel) {
+  const box = $(boxSel);
+  let wasIndet = false;
+  // Chrome clears `indeterminate` in pre-click activation, before the click
+  // event runs - capture the intent earlier so partial -> click -> select all.
+  const note = () => { wasIndet = box.indeterminate; };
+  box.addEventListener("pointerdown", note);
+  box.addEventListener("keydown", note);
+  box.addEventListener("change", () => {
+    const target = wasIndet ? true : box.checked;
+    $$(listSel + " input[data-key]").forEach((cb) => {
+      if (!cb.disabled) cb.checked = target;
+    });
+    box.checked = target;
+    updateSourcesCount();
+  });
 }
 
 async function enqueueSelected() {
@@ -1203,6 +1261,7 @@ function openSettings() {
       </label>
     </div>
     <div class="settings-page hidden" data-page="naming">
+      <div class="meta">${esc(t("settings.naming_vars"))}</div>
       ${["naming_video", "naming_collection", "naming_bangumi"].map((k) => `
       <label><span>${esc(t("settings." + k))}</span><input class="input" data-key="${k}" value="${esc(s[k])}"></label>
       <div class="tpl-preview" data-preview="${k}"></div>`).join("")}

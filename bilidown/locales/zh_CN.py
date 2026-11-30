@@ -140,6 +140,7 @@ STRINGS = {
     "settings.naming_video": "视频命名模板",
     "settings.naming_collection": "合集命名模板",
     "settings.naming_bangumi": "番剧命名模板",
+    "settings.naming_vars": "可用变量：{up} UP 主名 · {title} 视频标题 · {part} 分P名 · {page} 分P序号 · {bvid} BV 号 · {collection} 合集名 · {season} 番剧/合集名 · {ep_index} 集数 · {ep_title} 集标题 · {date} 日期（yyyymmdd）。目录层级用 / 分隔；{page:02d} 表示两位补零。",
     "settings.cover": "下载封面",
     "settings.danmaku": "下载弹幕（转 ASS）",
     "settings.keep_xml": "保留弹幕 XML 原始文件",
