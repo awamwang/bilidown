@@ -670,16 +670,17 @@ function openNewDialog(prefillUrl) {
   const q = $("#in-quality");
   q.innerHTML = `<option value="max">${esc(t("dialog.quality_max"))}</option>` +
     S.qualityOptions.map((v) => `<option value="${v}">${esc(t("quality." + v))}</option>`).join("");
-  q.value = "max";
+  q.value = S.settings.preferred_quality || "max";
+  if (q.selectedIndex < 0) q.value = "max";
   $("#in-url").value = prefillUrl || "";
   S.newDirBase = S.settings.save_dir || "";
   $("#in-save-dir").value = S.newDirBase;
   $("#in-save-dir").dispatchEvent(new Event("input"));
   $("#in-audio-format").value = S.settings.audio_format || "m4a";
   $("#in-audio-only").checked = false;
-  $("#in-cover").checked = true;
-  $("#in-danmaku").checked = true;
-  $("#in-subtitle").checked = true;
+  $("#in-cover").checked = S.settings.cover !== false;
+  $("#in-danmaku").checked = S.settings.danmaku !== false;
+  $("#in-subtitle").checked = S.settings.subtitle !== false;
   S.preview = null;
   S.previewUrl = "";
   hidePreview();
@@ -822,15 +823,22 @@ function fmtDuration(sec) {
 let editingTaskId = null;
 let namingPreviewTimer = null;
 
+function effectiveNamingTemplate(kind) {
+  const key = {
+    video: "naming_video",
+    collection: "naming_collection",
+    bangumi: "naming_bangumi",
+  }[kind];
+  return (key && S.settings[key]) || S.settings.naming_video || "";
+}
+
 async function updateEditNamingPreview() {
   const input = $("#ed-naming");
   const out = $("#ed-naming-preview");
-  if (!input.value.trim()) {
-    out.textContent = t("edit.naming_default");
-    return;
-  }
+  const task = S.tasks.find((x) => x.id === editingTaskId);
+  const tpl = input.value.trim() || effectiveNamingTemplate(task ? task.kind : "video");
   try {
-    const r = await api("POST", "/api/naming/preview", { template: input.value });
+    const r = await api("POST", "/api/naming/preview", { template: tpl });
     if (out) out.textContent = r.preview || "\u00a0";
   } catch (e) {
     if (out) out.textContent = t("common.error", { reason: e.message });
@@ -850,7 +858,7 @@ function openEditDialog(taskId) {
   const dir = $("#ed-save-dir");
   dir.value = task.save_dir || "";
   dir.dispatchEvent(new Event("input"));
-  $("#ed-naming").value = task.naming_template || "";
+  $("#ed-naming").value = task.naming_template || effectiveNamingTemplate(task.kind);
   $("#ed-codec").value = ["avc", "hevc", "av1"].includes(task.codec) ? task.codec : "avc";
   $("#ed-audio-format").value = ["m4a", "mp3"].includes(task.audio_format) ? task.audio_format : "m4a";
   $("#ed-audio-only").checked = !!task.audio_only;
@@ -867,13 +875,16 @@ function openEditDialog(taskId) {
 
 async function submitEdit() {
   if (!editingTaskId) return;
+  const task = S.tasks.find((x) => x.id === editingTaskId);
   const btn = $("#btn-edit-save");
   btn.disabled = true;
   try {
+    const naming = $("#ed-naming").value;
     await api("PATCH", `/api/tasks/${editingTaskId}`, {
       title: $("#ed-title").value.trim(),
       save_dir: $("#ed-save-dir").value.trim(),
-      naming_template: $("#ed-naming").value,
+      // identical to the effective template -> keep "follow settings"
+      naming_template: naming.trim() === effectiveNamingTemplate(task ? task.kind : "video") ? "" : naming,
       quality: $("#ed-quality").value,
       codec: $("#ed-codec").value,
       audio_only: $("#ed-audio-only").checked,

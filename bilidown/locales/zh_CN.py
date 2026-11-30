@@ -108,7 +108,6 @@ STRINGS = {
     "edit.title": "编辑任务",
     "edit.task_title": "任务名称",
     "edit.naming_template": "命名模板",
-    "edit.naming_default": "留空跟随设置",
     "edit.files_stay": "已下载的 {n} 个文件保留在原目录",
     "toast.paused_all": "已暂停全部任务",
     "toast.resumed_all": "已恢复全部任务",
