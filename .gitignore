@@ -6,3 +6,5 @@ dist/
 tools/ffmpeg/
 data/
 bilidown_m4_*/
+*.egg-info/
+.workbuddy/

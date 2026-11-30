@@ -16,6 +16,8 @@
 
 ## 开发运行
 
+Windows（PowerShell）：
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -e . pytest pytest-asyncio aiohttp
@@ -24,9 +26,21 @@ python -m venv .venv
 .venv\Scripts\python -m pytest tests -q
 ```
 
-ffmpeg 依赖：优先设置中的路径 → PATH → `tools/ffmpeg/ffmpeg.exe`。
+macOS / Linux（bash/zsh）：
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e . pytest pytest-asyncio aiohttp
+.venv/bin/python -m bilidown
+.venv/bin/python -m bilidown.cli --help
+.venv/bin/python -m pytest tests -q
+```
+
+ffmpeg 依赖：优先设置中的路径 → PATH → `tools/ffmpeg/ffmpeg.exe`（Windows）/ `tools/ffmpeg/ffmpeg`（macOS/Linux）。
 
 ## 打包
+
+Windows（单文件 exe）：
 
 ```powershell
 Copy-Item <你的 ffmpeg.exe> tools\ffmpeg\ffmpeg.exe   # 内嵌进单文件 exe
@@ -35,11 +49,24 @@ Copy-Item <你的 ffmpeg.exe> tools\ffmpeg\ffmpeg.exe   # 内嵌进单文件 exe
 # 产物 dist\BiliDown.exe（单文件，内嵌 ffmpeg 与前端静态资源）
 ```
 
+macOS（`.app` bundle，建议用 evermeet.cx 的静态 ffmpeg）：
+
+```bash
+cp $(which ffmpeg) tools/ffmpeg/ffmpeg   # 可选；未放置时打包脚本自动从 PATH 取
+.venv/bin/pip install pywebview pyinstaller
+.venv/bin/python -m PyInstaller bilidown-macos.spec --noconfirm
+codesign --force --deep --sign - dist/BiliDown.app   # ad-hoc 签名，本机可运行
+# 产物 dist/BiliDown.app（内嵌 ffmpeg、icns 图标与前端静态资源）
+```
+
+> 分发到其它 Mac 时 ad-hoc 签名仍会触发 Gatekeeper 提示；正式分发需 Developer ID 签名与公证。本机若提示“无法打开”，可执行 `xattr -cr dist/BiliDown.app`。
+> 图标源变更时用 `.venv/bin/python assets/gen_icon.py` 重新生成 `.png/.ico/.icns`。
+
 调试可设环境变量：`BILIDOWN_NO_BROWSER=1`（不打开窗口，仅起服务）、`BILIDOWN_HOME=<dir>`（数据目录）。
 
 ## 数据
 
-- 数据目录：`%LOCALAPPDATA%\BiliDown`（可用 `BILIDOWN_HOME` 覆盖）：`settings.json`、`bilidown.db`（SQLite）、cookie
+- 数据目录：Windows `%LOCALAPPDATA%\BiliDown` / macOS、Linux `~/.bilidown`（均可用 `BILIDOWN_HOME` 覆盖）：`settings.json`、`bilidown.db`（SQLite）、cookie
 - 下载目录：默认 `Downloads\BiliDown`，设置中可改
 
 ## 目录

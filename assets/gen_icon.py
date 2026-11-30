@@ -7,13 +7,17 @@
 输出：
 - assets/icon.png          1024x1024 母版
 - assets/icon.ico          多尺寸 Windows 图标（16~256）
+- assets/icon.icns         macOS 图标（仅 macOS，需 iconutil/sips）
 - bilidown/web/static/favicon.png  64x64 浏览器标签图标
 
-用法：.venv/Scripts/python.exe assets/gen_icon.py
+用法：Windows 用 .venv/Scripts/python.exe，macOS 用 .venv/bin/python
 依赖：Pillow（仅生成时需要，非运行时依赖）。
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -119,6 +123,37 @@ def main() -> None:
     fav_path = ROOT / "bilidown" / "web" / "static" / "favicon.png"
     favicon.save(fav_path)
     print(f"wrote {fav_path}")
+
+    # macOS .icns：借助系统 iconutil/sips，无需额外 Python 依赖
+    if sys.platform == "darwin":
+        iconset = assets / "icon.iconset"
+        if iconset.exists():
+            shutil.rmtree(iconset)
+        iconset.mkdir()
+        icon_sizes = {
+            "icon_16x16.png": 16,
+            "icon_16x16@2x.png": 32,
+            "icon_32x32.png": 32,
+            "icon_32x32@2x.png": 64,
+            "icon_128x128.png": 128,
+            "icon_128x128@2x.png": 256,
+            "icon_256x256.png": 256,
+            "icon_256x256@2x.png": 512,
+            "icon_512x512.png": 512,
+            "icon_512x512@2x.png": 1024,
+        }
+        for name, size in icon_sizes.items():
+            subprocess.run(
+                ["sips", "-s", "format", "png", "-z", str(size), str(size),
+                 str(png_path), "--out", str(iconset / name)],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+        icns_path = assets / "icon.icns"
+        subprocess.run(
+            ["iconutil", "-c", "icns", str(iconset), "-o", str(icns_path)], check=True
+        )
+        shutil.rmtree(iconset)
+        print(f"wrote {icns_path}")
 
 
 if __name__ == "__main__":
