@@ -83,6 +83,7 @@ class BiliClient:
         self._mixin_key: str = ""
         self._mixin_at = 0.0
         self.cookies: dict[str, str] = {}
+        self.profile: dict[str, Any] = {"uname": "", "mid": 0, "vip": False}
         self.nav: Optional[NavInfo] = None
         self.load_cookies()
 
@@ -102,21 +103,32 @@ class BiliClient:
     def load_cookies(self) -> None:
         if self._cookie_file.is_file():
             try:
-                raw = json.loads(self._cookie_file.read_text(encoding="utf-8"))
+                raw = json.loads(self._cookie_file.read_text(encoding="utf-8-sig"))
                 if isinstance(raw, dict):
-                    self.cookies = {str(k): str(v) for k, v in raw.items()}
-            except (OSError, json.JSONDecodeError):
+                    stored = raw.get("cookies")
+                    cookies = stored if isinstance(stored, dict) else raw
+                    self.cookies = {str(k): str(v) for k, v in cookies.items()}
+                    prof = raw.get("profile")
+                    if isinstance(prof, dict):
+                        self.profile = {
+                            "uname": str(prof.get("uname") or ""),
+                            "mid": int(prof.get("mid") or 0),
+                            "vip": bool(prof.get("vip")),
+                        }
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
                 self.cookies = {}
 
     def save_cookies(self) -> None:
         self._data_dir.mkdir(parents=True, exist_ok=True)
         tmp = self._cookie_file.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self.cookies, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload = {"cookies": self.cookies, "profile": self.profile}
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(self._cookie_file)
 
     def clear_cookies(self) -> None:
         self.cookies = {}
         self.nav = None
+        self.profile = {"uname": "", "mid": 0, "vip": False}
         if self._cookie_file.is_file():
             self._cookie_file.unlink()
 
@@ -208,6 +220,13 @@ class BiliClient:
     async def fetch_nav(self) -> NavInfo:
         raw = await self._get_json(NAV_URL, {}, signed=False, allow_auth_error=True)
         self.nav = NavInfo(raw)
+        if self.nav.is_login:
+            self.profile = {
+                "uname": self.nav.uname,
+                "mid": self.nav.mid,
+                "vip": bool(self.nav.vip_status),
+            }
+            self.save_cookies()
         return self.nav
 
     async def api_get(

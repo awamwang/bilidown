@@ -67,12 +67,25 @@ class AuthStatus:
         self.client = client
 
     def snapshot(self, locale: str) -> dict[str, Any]:
-        nav = self.client.nav
-        logged = self.client.is_logged_in()
+        client = self.client
+        nav = client.nav
+        logged = client.is_logged_in()
+        if nav and nav.is_login:
+            uname = nav.uname
+            mid = nav.mid
+            vip = bool(nav.vip_status)
+        elif logged:
+            uname = str(client.profile.get("uname") or "")
+            mid = int(client.profile.get("mid") or 0)
+            vip = bool(client.profile.get("vip"))
+        else:
+            uname = ""
+            mid = 0
+            vip = False
         return {
             "logged_in": logged,
-            "uname": nav.uname if nav and nav.is_login else "",
-            "mid": nav.mid if nav else 0,
-            "vip": bool(nav and nav.vip_status) if logged else False,
+            "uname": uname,
+            "mid": mid,
+            "vip": vip,
             "guest_tip": t(locale, "login.guest_tip") if not logged else "",
         }

@@ -287,7 +287,7 @@ async function refreshAuth() {
     S.auth = await api("GET", "/api/auth/status");
     const btn = $("#btn-login");
     if (S.auth.logged_in) {
-      btn.textContent = S.auth.uname + (S.auth.vip ? " " + t("login.vip") : "");
+      btn.textContent = (S.auth.uname || t("login.logged_short")) + (S.auth.vip ? " " + t("login.vip") : "");
     } else {
       btn.textContent = t("login.guest");
     }

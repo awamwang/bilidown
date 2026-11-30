@@ -90,6 +90,7 @@ class Engine:
         self.event_cb = event_cb
         self.semaphore: Optional[asyncio.Semaphore] = None
         self.loop_task: Optional[asyncio.Task] = None
+        self.auth_task: Optional[asyncio.Task] = None
         self.active: dict[int, asyncio.Task] = {}
         self.stop_events: dict[int, asyncio.Event] = {}
         self.progress: dict[int, RowProgress] = {}
@@ -105,9 +106,32 @@ class Engine:
         self.semaphore = asyncio.Semaphore(max(1, self.settings.concurrency))
         self.verify_local_targets()
         self.loop_task = asyncio.create_task(self._loop())
+        self.auth_task = asyncio.create_task(self._verify_auth())
         self.emit("engine_started", {})
 
+    async def _verify_auth(self) -> None:
+        """Re-validate persisted cookies in the background after restart.
+
+        The cached profile keeps the UI meaningful even when this fails
+        (offline, slow network); a silent return preserves that fallback.
+        """
+        if not self.client.cookies.get("SESSDATA"):
+            return
+        try:
+            nav = await self.client.fetch_nav()
+        except Exception:
+            return
+        if nav.is_login:
+            self.emit("auth", {"logged_in": True, "uname": nav.uname})
+
     async def stop(self) -> None:
+        if self.auth_task:
+            self.auth_task.cancel()
+            try:
+                await self.auth_task
+            except asyncio.CancelledError:
+                pass
+            self.auth_task = None
         if self.loop_task:
             self.loop_task.cancel()
             try:
