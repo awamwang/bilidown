@@ -14,6 +14,24 @@
 - 界面：内嵌 Web 服务 + 原生 JS SPA（无构建），pywebview 桌面壳（未安装时回退浏览器）
 - i18n：单源机制，V1 仅 zh_CN
 
+## 界面
+
+任务列表：封面、UP 主、分 P 完成度与逐任务进度，按 进行中 / 已完成 / 失败 筛选。
+
+![任务列表](docs/images/main.png)
+
+任务明细：逐分 P 的状态、体积、文件路径，可直接定位文件或跳转原视频。
+
+![任务明细](docs/images/task-rows.png)
+
+新建下载：粘贴链接或 BV 号即可，支持画质选择、附件开关、保存目录与磁盘剩余空间提示。
+
+![新建下载](docs/images/new-task.png)
+
+命名模板设置：变量说明 + 视频 / 合集 / 番剧三套模板，输入时实时预览成品文件名。
+
+![命名模板设置](docs/images/settings-naming.png)
+
 ## 开发运行
 
 Windows（PowerShell）：
