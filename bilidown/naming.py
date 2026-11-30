@@ -66,3 +66,11 @@ def build_path(save_dir: Path, template: str, variables: dict[str, Any], ext: st
     ext = ext if ext.startswith(".") else "." + ext
     parts[-1] = os.path.splitext(parts[-1])[0] + ext
     return Path(save_dir, *parts)
+
+
+def dir_of_template(save_dir: Path, template: str, variables: dict[str, Any]) -> Path:
+    """Directory chain of a rendered template: the file-name segment is dropped."""
+    rendered = render_template(template, variables)
+    rel = rendered.replace("\\", "/").rsplit("/", 1)[0] if "/" in rendered.replace("\\", "/") else ""
+    parts = [sanitize(p) for p in rel.split("/") if p.strip()]
+    return Path(save_dir, *parts)

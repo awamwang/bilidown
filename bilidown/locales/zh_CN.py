@@ -76,6 +76,7 @@ STRINGS = {
     "dialog.attach_subtitle": "字幕",
     "dialog.skip_existing": "跳过已存在的文件",
     "dialog.save_dir": "保存目录",
+    "dialog.save_to": "将保存到",
     "dialog.preview": "预览命名",
     "dialog.pages": "分P",
     "dialog.select_all": "全选",

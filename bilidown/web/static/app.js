@@ -228,6 +228,7 @@ function bindDialogs() {
   $("#btn-preview-none").onclick = () => setPreviewChecks(false);
   $("#btn-enqueue").onclick = submitNewTask;
 bindDiskInfo($("#in-save-dir"), $("#new-disk"));
+$("#in-save-dir").addEventListener("input", scheduleSavePathPreview);
 $("#btn-edit-save").onclick = submitEdit;
 bindDiskInfo($("#ed-save-dir"), $("#ed-disk"));
 $("#ed-naming").addEventListener("input", () => {
@@ -688,6 +689,7 @@ function hidePreview() {
   $("#preview-area").classList.add("hidden");
   $("#preview-meta").innerHTML = "";
   $("#preview-items").innerHTML = "";
+  $("#new-save-path").classList.add("hidden");
 }
 
 function schedulePreview() {
@@ -747,6 +749,7 @@ function renderPreview() {
     items.innerHTML = "";
   }
   updatePreviewCount();
+  updateSavePathPreview();
   area.classList.remove("hidden");
 }
 
@@ -902,6 +905,65 @@ function bindDiskInfo(inputEl, outEl) {
     handle = setTimeout(update, 300);
   });
   update();
+}
+
+let savePathTimer = null;
+
+function previewVars(p) {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const vars = {
+    date: "" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()),
+    page: 1,
+    ep_index: 1,
+  };
+  const first = p.items && p.items[0];
+  if (p.kind === "video") {
+    vars.up = p.up_name || "";
+    vars.title = p.title || "";
+    vars.part = (first && first.label) || p.title || "";
+    vars.bvid = p.bvid || "";
+  } else if (p.kind === "collection") {
+    vars.up = p.up_name || "";
+    vars.collection = p.title || "";
+    vars.title = (first && first.label) || p.title || "";
+    vars.part = vars.title;
+    vars.bvid = first ? String(first.key) : "";
+  } else if (p.kind === "bangumi") {
+    vars.season = p.title || "";
+    vars.ep_title = (first && first.label) || p.title || "";
+    vars.ep = first ? Number(first.key) || "" : "";
+  }
+  return vars;
+}
+
+function scheduleSavePathPreview() {
+  if (savePathTimer) clearTimeout(savePathTimer);
+  savePathTimer = setTimeout(updateSavePathPreview, 250);
+}
+
+async function updateSavePathPreview() {
+  const out = $("#new-save-path");
+  const p = S.preview;
+  if (!p || (p.kind !== "video" && p.kind !== "collection" && p.kind !== "bangumi")) {
+    out.classList.add("hidden");
+    return;
+  }
+  try {
+    const r = await api("POST", "/api/naming/preview", {
+      kind: p.kind,
+      vars: previewVars(p),
+      save_dir: $("#in-save-dir").value.trim(),
+    });
+    if (r.dir) {
+      out.textContent = t("dialog.save_to") + " " + r.dir + "\\";
+      out.classList.remove("hidden");
+    } else {
+      out.classList.add("hidden");
+    }
+  } catch (e) {
+    out.classList.add("hidden");
+  }
 }
 
 let sourceTab = "fav";

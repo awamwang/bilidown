@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bilidown.naming import build_path, render_template, sanitize, unique_path
+from bilidown.naming import build_path, dir_of_template, render_template, sanitize, unique_path
 
 
 def test_sanitize_strips_illegal() -> None:
@@ -50,3 +50,22 @@ def test_unique_path(tmp_path: Path) -> None:
     assert third.name == "a_3.mp4"
     fresh = unique_path(tmp_path / "b.mp4")
     assert fresh.name == "b.mp4"
+
+
+def test_dir_of_template_collection_chain() -> None:
+    d = dir_of_template(
+        Path("/save"),
+        "{up}/{collection}/{title}/P{page:02d}_{part}.mp4",
+        {"up": "UP", "collection": "合集", "title": "视频", "page": 1, "part": "x"},
+    )
+    assert d == Path("/save/UP/合集/视频")
+
+
+def test_dir_of_template_plain_template() -> None:
+    d = dir_of_template(Path("/save"), "{title}.mp4", {"title": "t"})
+    assert d == Path("/save")
+
+
+def test_dir_of_template_sanitizes_segments() -> None:
+    d = dir_of_template(Path("/save"), "{up}/{title}.mp4", {"up": "..", "title": "x"})
+    assert ".." not in str(d)

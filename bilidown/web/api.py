@@ -32,7 +32,8 @@ from ..engine.batch import (
 )
 from ..engine.engine import Engine, new_batch_id
 from ..i18n import load
-from ..naming import render_template
+from ..engine.dash_runner import DEFAULT_TEMPLATES
+from ..naming import dir_of_template, render_template
 from ..storage.repository import Repository
 from .clipboard_watch import ClipboardWatcher, classify_clipboard_text, read_clipboard_text
 from .hub import AuthStatus
@@ -340,6 +341,23 @@ def routes(ctx: AppContext) -> web.RouteTableDef:
         except ValueError as exc:
             return json_error(str(exc))
         template = str(body.get("template") or "")
+        variables = body.get("vars")
+        if isinstance(variables, dict):
+            kind = str(body.get("kind") or "video")
+            if not template:
+                template = {
+                    "video": ctx.settings.naming_video,
+                    "collection": ctx.settings.naming_collection,
+                    "bangumi": ctx.settings.naming_bangumi,
+                }.get(kind) or DEFAULT_TEMPLATES.get(kind, "")
+            save_dir = Path(str(body.get("save_dir") or ""))
+            directory = dir_of_template(save_dir, template, variables)
+            return web.json_response(
+                {
+                    "preview": render_template(template, variables),
+                    "dir": str(directory),
+                }
+            )
         sample = {
             "up": "某UP主",
             "title": "视频标题示例",
