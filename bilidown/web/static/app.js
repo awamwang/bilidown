@@ -234,6 +234,22 @@ function bindDialogs() {
   $$(".dlg-close").forEach((btn) => {
     btn.onclick = () => btn.closest("dialog").close();
   });
+  // 点击弹窗周边空白（backdrop）关闭；坐标判定 + mousedown 追踪，
+  // 避免误关：从弹窗内拖拽选择文字到空白处松开不应关闭
+  const outsideDlg = (dlg, e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  $$("dialog.dlg").forEach((dlg) => {
+    let downOnBackdrop = false;
+    dlg.addEventListener("mousedown", (e) => {
+      downOnBackdrop = e.target === dlg && outsideDlg(dlg, e);
+    });
+    dlg.addEventListener("click", (e) => {
+      if (downOnBackdrop && e.target === dlg && outsideDlg(dlg, e)) dlg.close();
+      downOnBackdrop = false;
+    });
+  });
   $("#dlg-rows").addEventListener("close", () => {
     if (S.rowsTimer) { clearInterval(S.rowsTimer); S.rowsTimer = null; }
   });
