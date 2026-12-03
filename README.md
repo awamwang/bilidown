@@ -20,7 +20,7 @@
 
 | 方式 | 说明 |
 |---|---|
-| **桌面版（推荐）** | 从 [GitHub Releases](https://github.com/awamwang/bilidown/releases) 下载单文件 `BiliDown.exe`（Windows）或 `BiliDown.app`（macOS），已内嵌 ffmpeg 与前端资源，免 Python 环境 |
+| **桌面版（推荐）** | 从 [GitHub Releases](https://github.com/awamwang/bilidown/releases) 下载单文件 `BiliDown.exe`（Windows），或按芯片选 `BiliDown-macOS-arm64.zip` / `BiliDown-macOS-x86_64.zip`（macOS），已内嵌 ffmpeg 与前端资源，免 Python 环境 |
 | **源码运行** | 需 Python ≥ 3.10：`pip install -e .` 后 `python -m bilidown`（详见下方「开发运行」与 [操作手册](docs/USER-GUIDE.md)） |
 
 > macOS 为 ad-hoc 签名，首次打开被 Gatekeeper 拦截时可执行 `xattr -cr BiliDown.app`。请仅用于个人学习与合法用途，尊重平台内容与创作者版权。
@@ -122,8 +122,8 @@ codesign --force --deep --sign - dist/BiliDown.app   # ad-hoc 签名，本机可
 
 GitHub Actions 两条流水线：
 
-- **CI**（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：push / PR 时在 Ubuntu / Windows / macOS 上跑 `pytest`（Python 3.10 与 3.12）。
-- **发布**（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：推 `v*` tag 即自动测试、三平台打包并发布 GitHub Release，例如：
+- **CI**（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：push / PR 时在 Ubuntu / Windows / macOS 上跑 `pytest`（Python 3.10 与 3.12）；另在 macOS arm64（`macos-latest`）与 x86_64（`macos-15-intel`）上把 `.app` 真打包一遍，校验 ffmpeg / 可执行文件架构、内嵌资源与 `Info.plist` 版本，产出 zip + sha256 作为 7 天有效期的 Artifact。
+- **发布**（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：推 `v*` tag 即自动测试、打包并发布 GitHub Release，例如：
 
   ```bash
   git tag v0.2.0
@@ -135,9 +135,10 @@ GitHub Actions 两条流水线：
   | 资产 | 说明 |
   | --- | --- |
   | `BiliDown.exe` | Windows x64 单文件，内嵌 BtbN GPL 版 ffmpeg |
-  | `BiliDown-macOS-arm64.zip` | macOS（Apple Silicon）`BiliDown.app`，ad-hoc 签名，内嵌静态 ffmpeg |
+  | `BiliDown-macOS-arm64.zip` | macOS（Apple Silicon）`BiliDown.app`，ad-hoc 签名，内嵌原生 arm64 ffmpeg |
+  | `BiliDown-macOS-x86_64.zip` | macOS（Intel）`BiliDown.app`，ad-hoc 签名，内嵌 x86_64 ffmpeg |
 
-  也可在 Actions 页手动触发（workflow_dispatch）做一次只出构建产物、不发布 Release 的试构建。Intel Mac（x86_64）暂无 CI 产物，如需可在 release.yml 中加 `macos-13` 构建。
+  也可在 Actions 页手动触发（workflow_dispatch）做一次只出构建产物、不发布 Release 的试构建。版本号从 tag 或 `pyproject.toml` 读取并写入 `Info.plist`。两条流水线共用 [`.github/scripts/build-macos.sh`](.github/scripts/build-macos.sh) 打包逻辑，本地也可 `bash .github/scripts/build-macos.sh arm64` 复现。
 
 ## 数据
 

@@ -3,8 +3,13 @@
 
 用法：
     # 可选：把 ffmpeg 放到 tools/ffmpeg/ffmpeg；未提供时自动从 PATH 取
+    # CI 用 .github/scripts/build-macos.sh，会自动准备 ffmpeg、校验架构、
+    # 构建、ad-hoc 签名并打包 zip + sha256。
     .venv/bin/python -m PyInstaller bilidown-macos.spec --noconfirm
     codesign --force --deep --sign - dist/BiliDown.app   # 本机 ad-hoc 签名
+
+版本号来自 BILIDOWN_VERSION 环境变量；未设置时回退到 0.1.0
+（CI 脚本会从 v* tag 或 pyproject.toml 注入该变量）。
 """
 import os
 from pathlib import Path

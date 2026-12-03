@@ -47,11 +47,11 @@ BiliDown 是一款**哔哩哔哩视频下载器桌面应用**（Windows / macOS 
 从 GitHub Releases 下载对应平台的单文件包：
 
 - **Windows**：`BiliDown.exe`（单文件，已内嵌 ffmpeg 与前端资源）
-- **macOS**：`BiliDown.app`（已内嵌 ffmpeg 与图标）
+- **macOS**：`BiliDown-macOS-arm64.zip`（Apple Silicon）/ `BiliDown-macOS-x86_64.zip`（Intel），解压得到 `BiliDown.app`（已内嵌对应架构的 ffmpeg 与图标）
 
 双击即可运行，无需安装 Python。
 
-> macOS 注意：当前为 ad-hoc 签名，首次打开若被 Gatekeeper 拦截提示"无法打开"，可在终端执行 `xattr -cr /path/to/BiliDown.app` 后重试。正式分发需 Developer ID 签名与公证。
+> macOS 注意：压缩包保留 `.app` 的 ad-hoc 签名与资源分支；首次打开若被 Gatekeeper 拦截提示"无法打开"，可在终端执行 `xattr -cr /path/to/BiliDown.app` 后重试。正式分发需 Developer ID 签名与公证。
 
 ### 2.2 从源码运行
 

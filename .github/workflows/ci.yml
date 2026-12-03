@@ -33,3 +33,35 @@ jobs:
 
       - name: Test
         run: python -m pytest
+
+  build-macos:
+    name: Build macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x86_64, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: python -m pip install -e ".[desktop]" pyinstaller "imageio-ffmpeg>=0.6"
+
+      - name: Build and package
+        run: bash .github/scripts/build-macos.sh "${{ matrix.arch }}" python
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BiliDown-macos-${{ matrix.arch }}-ci
+          path: |
+            dist/BiliDown-macOS-${{ matrix.arch }}.zip
+            dist/BiliDown-macOS-${{ matrix.arch }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
