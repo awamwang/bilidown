@@ -86,6 +86,8 @@ python3 -m venv .venv
 .venv/bin/python -m pytest tests -q
 ```
 
+**命令行入口**：上面的 `pip install -e .` 会按 `pyproject.toml` 的 `[project.scripts]`（`bilidown = "bilidown.cli:main"`）在 venv 的 `Scripts\`（Windows）/ `bin/`（macOS·Linux）生成 `bilidown` 命令；**激活该 venv 后**即可直接 `bilidown login` / `bilidown download <url>` / `bilidown status` 等（详见 [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §9）。不想装到 PATH 可用等价的 `python -m bilidown.cli`。注意两点：`python -m bilidown`（不带 `.cli`）启动的是**桌面应用**；打包的 `BiliDown.exe` / `.app` 是 **GUI 程序**（PyInstaller 入口 `run_desktop.py`、`console=False`），**不含** CLI 子命令——命令行能力只随 `pip install` 而来。
+
 ffmpeg 依赖：优先设置中的路径 → PATH → `tools/ffmpeg/ffmpeg.exe`（Windows）/ `tools/ffmpeg/ffmpeg`（macOS/Linux）。
 
 ## 打包

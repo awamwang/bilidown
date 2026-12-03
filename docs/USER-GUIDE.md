@@ -248,6 +248,34 @@ URL 支持：`b23.tv`、`/video/BV|av`（含 `?p=`）、`/bangumi/play/ss|ep`、
 
 桌面壳之外提供 `bilidown` 命令，便于脚本化或无界面环境。
 
+### 9.1 怎样让 `bilidown` 出现在 PATH
+
+`bilidown` 命令来自 `pyproject.toml` 的入口点 `[project.scripts] bilidown = "bilidown.cli:main"`。**必须先安装**该入口点，命令行才会生成；只在源码目录里 `cd` 是拿不到 `bilidown` 这个命令的。任选其一：
+
+| 方式 | 命令 | 结果 |
+|---|---|---|
+| 可编辑安装（开发用，推荐） | 在 venv 内 `pip install -e .` | 在该环境的 `Scripts\`（Windows）/ `bin/`（macOS·Linux）生成 `bilidown` 可执行；**激活该 venv** 后即可直接 `bilidown …` |
+| 普通安装 | `pip install .` | 同上，但改源码不即时生效 |
+| 全局隔离安装（纯当工具用） | `pipx install .`（或 `pipx install git+https://github.com/awamwang/bilidown.git`） | `bilidown` 落到 `~/.local/bin`，确保该目录在 PATH 即可全局直接敲 |
+
+验证装好了：
+
+```bash
+bilidown --version      # → bilidown 0.1.0
+```
+
+**免安装临时用法**：不想装到 PATH，就改用模块形式（等价，无需 `pip install`）：
+
+```bash
+python -m bilidown.cli --help       # 把下面所有 `bilidown …` 换成 `python -m bilidown.cli …` 即可
+```
+
+> ⚠️ 两个易踩的坑：
+> 1. **`python -m bilidown`（不带 `.cli`）启动的是桌面应用**，不是命令行；想跑 CLI 用 `python -m bilidown.cli` 或安装后的 `bilidown`。
+> 2. **打包出来的 `BiliDown.exe` / `BiliDown.app` 是图形程序**（PyInstaller 入口为 `run_desktop.py`、`console=False`），**不含** `bilidown download/login` 这些 CLI 子命令。命令行能力只随 `pip install` 而来。
+
+安装好后，命令一览：
+
 ```bash
 bilidown login                       # 扫码登录（终端显示二维码）
 bilidown status                      # 查看登录状态与 ffmpeg 是否就绪
