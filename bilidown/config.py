@@ -11,9 +11,16 @@ def expand_path(raw: str | Path) -> Path:
     """展开 ``~`` 与环境变量（``$HOME`` / ``%USERPROFILE%``），返回 Path。
 
     空输入返回当前目录；调用方应自行判断是否需要默认值。
+    ``~`` 展开优先用 ``HOME``（Windows 上 ``Path.expanduser`` 只认 ``USERPROFILE``），
+    未设置时回退 ``Path.expanduser``。
     """
     text = str(raw or "").strip()
-    return Path(os.path.expandvars(text)).expanduser()
+    text = os.path.expandvars(text)
+    norm = text.replace("\\", "/")
+    home = os.environ.get("HOME")
+    if home and (norm == "~" or norm.startswith("~/")):
+        return Path(home, *[p for p in norm[2:].split("/") if p])
+    return Path(text).expanduser()
 
 
 def default_data_dir() -> Path:
