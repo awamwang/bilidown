@@ -6,11 +6,13 @@
     .venv/bin/python -m PyInstaller bilidown-macos.spec --noconfirm
     codesign --force --deep --sign - dist/BiliDown.app   # 本机 ad-hoc 签名
 """
+import os
 from pathlib import Path
 import shutil
 
 block_cipher = None
 ROOT = Path(SPECPATH)
+VERSION = os.environ.get("BILIDOWN_VERSION", "0.1.0")
 
 datas = [
     (str(ROOT / "bilidown" / "web" / "static"), "bilidown/web/static"),
@@ -78,8 +80,8 @@ app = BUNDLE(
     info_plist={
         "CFBundleName": "BiliDown",
         "CFBundleDisplayName": "BiliDown",
-        "CFBundleShortVersionString": "0.1.0",
-        "CFBundleVersion": "0.1.0",
+        "CFBundleShortVersionString": VERSION,
+        "CFBundleVersion": VERSION,
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "10.13.0",
     },

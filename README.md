@@ -1,6 +1,7 @@
 # BiliDown
 
 <p align="center">
+  <a href="https://github.com/awamwang/bilidown/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/awamwang/bilidown/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/awamwang/bilidown/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/badge/license-GPL--3.0-FB7299"></a>
   <a href="https://github.com/awamwang/bilidown/releases"><img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-00AEEC"></a>
   <a href="https://github.com/awamwang/bilidown"><img alt="python" src="https://img.shields.io/badge/python-%E2%89%A5%203.10-3DDC97"></a>
@@ -116,6 +117,27 @@ codesign --force --deep --sign - dist/BiliDown.app   # ad-hoc 签名，本机可
 > 图标源变更时用 `.venv/bin/python assets/gen_icon.py` 重新生成 `.png/.ico/.icns`。
 
 调试可设环境变量：`BILIDOWN_NO_BROWSER=1`（不打开窗口，仅起服务）、`BILIDOWN_HOME=<dir>`（数据目录）。
+
+## CI 与发布
+
+GitHub Actions 两条流水线：
+
+- **CI**（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：push / PR 时在 Ubuntu / Windows / macOS 上跑 `pytest`（Python 3.10 与 3.12）。
+- **发布**（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：推 `v*` tag 即自动测试、三平台打包并发布 GitHub Release，例如：
+
+  ```bash
+  git tag v0.2.0
+  git push origin v0.2.0
+  ```
+
+  Release 资产（各附 `.sha256` 校验文件，Release Notes 自动生成）：
+
+  | 资产 | 说明 |
+  | --- | --- |
+  | `BiliDown.exe` | Windows x64 单文件，内嵌 BtbN GPL 版 ffmpeg |
+  | `BiliDown-macOS-arm64.zip` | macOS（Apple Silicon）`BiliDown.app`，ad-hoc 签名，内嵌静态 ffmpeg |
+
+  也可在 Actions 页手动触发（workflow_dispatch）做一次只出构建产物、不发布 Release 的试构建。Intel Mac（x86_64）暂无 CI 产物，如需可在 release.yml 中加 `macos-13` 构建。
 
 ## 数据
 
