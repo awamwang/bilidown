@@ -1,8 +1,28 @@
 # BiliDown
 
+<p align="center">
+  <a href="https://github.com/awamwang/bilidown/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/badge/license-GPL--3.0-FB7299"></a>
+  <a href="https://github.com/awamwang/bilidown/releases"><img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-00AEEC"></a>
+  <a href="https://github.com/awamwang/bilidown"><img alt="python" src="https://img.shields.io/badge/python-%E2%89%A5%203.10-3DDC97"></a>
+  <a href="https://github.com/awamwang/bilidown/releases"><img alt="download" src="https://img.shields.io/badge/download-Releases-FB7299"></a>
+</p>
+
+> **项目主页 / Landing page**：仓库根 [`index.html`](index.html)（深色主题，可开 GitHub Pages 直接访问）· **操作手册**：[`docs/USER-GUIDE.md`](docs/USER-GUIDE.md)
+
 哔哩哔哩视频下载器（桌面应用）。支持普通视频、多P、合集（UGC season）、番剧（pgc）、收藏夹、UP 主投稿批量下载；DASH 流分片下载 + ffmpeg 合并；封面 / 弹幕（ASS）/ CC 字幕（srt）附件；命名模板自定义；扫码登录；风控自动暂停。
 
-架构与决策详见 `docs/design.md`、`GLOSSARY.md`、`docs/adr/`。
+架构与决策详见 `docs/design.md`、`GLOSSARY.md`、`docs/adr/`；**日常使用请见 [操作手册](docs/USER-GUIDE.md)**。
+
+> **BiliDown** is a desktop Bilibili downloader (Windows / macOS / Linux). It handles ordinary videos, multi-part videos, collections (UGC seasons), bangumi (pgc), favorites and a UP-master's uploads in batch — with DASH segmented download + resume, ffmpeg lossless muxing, cover / danmaku (ASS) / CC-subtitle (srt) attachments, customizable naming templates, QR login, and auto-pause on risk control. It only fetches what your own account is entitled to — no cracking, no uploads.
+
+## 下载 / Download
+
+| 方式 | 说明 |
+|---|---|
+| **桌面版（推荐）** | 从 [GitHub Releases](https://github.com/awamwang/bilidown/releases) 下载单文件 `BiliDown.exe`（Windows）或 `BiliDown.app`（macOS），已内嵌 ffmpeg 与前端资源，免 Python 环境 |
+| **源码运行** | 需 Python ≥ 3.10：`pip install -e .` 后 `python -m bilidown`（详见下方「开发运行」与 [操作手册](docs/USER-GUIDE.md)） |
+
+> macOS 为 ad-hoc 签名，首次打开被 Gatekeeper 拦截时可执行 `xattr -cr BiliDown.app`。请仅用于个人学习与合法用途，尊重平台内容与创作者版权。
 
 ## 功能
 
@@ -13,6 +33,18 @@
 - 命名：视频/合集/番剧三套模板，设置页实时预览
 - 界面：内嵌 Web 服务 + 原生 JS SPA（无构建），pywebview 桌面壳（未安装时回退浏览器）
 - i18n：单源机制，V1 仅 zh_CN
+
+## 功能亮点
+
+| 能力 | 说明 | 关键参数 |
+|---|---|---|
+| 多来源下发 | 链接 / 短链 / 多P / 合集 / 番剧 / 收藏夹 / UP 投稿 / 剪贴板识别，统一汇入单一入队路径 | 4 来源 → 1 弹窗 |
+| DASH 分片续传 | HTTP Range 多线程分片，`.part` 字节级断点续传，断网重启只补缺口 | 全局并发 1–10，每文件默认 2 连接 |
+| ffmpeg 零转码合并 | 音视频两路下完 `-c copy` 直接合成 mp4，不掉画质 | 合并失败重试只重合并不重下 |
+| 账号最高画质 | 取账号可用最高档，无权限自动降级并标注 | 大会员自然解锁高码率，不破解 |
+| 弹幕 / 字幕 / 封面 | 封面 jpg、弹幕转 ASS（分道）、CC 字幕转 srt | XML 可选保留；字幕无则静默跳过 |
+| 命名模板 | 视频 / 合集 / 番剧三套模板，非法字符清洗，实时预览 | 同名冲突 `_2` 递增 |
+| 本地运行 | 数据全在本机，cookie 不出站、无上传、无遥测 | SQLite + cookie 本地存储 |
 
 ## 界面
 

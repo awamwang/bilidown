@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#121319">
+<meta name="description" content="BiliDown —— 哔哩哔哩视频下载器桌面应用。多来源下发、DASH 分片断点续传、ffmpeg 零转码合并、弹幕/字幕附件、命名模板。Windows / macOS / Linux。">
+<title>BiliDown — 把 B 站，一键落盘</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FB7299'/%3E%3Crect x='8' y='11' width='16' height='3' rx='1.5' fill='%23121319'/%3E%3Crect x='8' y='18' width='11' height='3' rx='1.5' fill='%23121319'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#121319; --bg:#0E0F14; --panel:#181A22; --panel-2:#20222C;
+    --line:#2A2D3A; --line-strong:#3A3E4E;
+    --text:#F1F2F6; --muted:#A2A8B8; --faint:#69707F;
+    --signal:#FB7299; --signal-ink:#121319;
+    --info:#00AEEC; --add:#3DDC97;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --container:1160px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth;scroll-padding-top:76px}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:rgba(251,114,153,.28)}
+  .mono{font-family:var(--font-mono)}
+  .container{max-width:var(--container);margin:0 auto;padding:0 24px}
+  section{border-top:1px solid var(--line);padding:104px 0}
+  section:first-of-type{border-top:none}
+  .eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--signal)}
+  h2.heading{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.12;margin:14px 0 0}
+  .intro{color:var(--muted);max-width:620px;margin-top:14px}
+
+  /* header */
+  header{position:sticky;top:0;z-index:40;background:rgba(14,15,20,.8);backdrop-filter:blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
+  header.scrolled{border-bottom-color:var(--line)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:60px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .glyph{width:22px;height:22px;border-radius:6px;background:var(--signal);display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .glyph svg{width:13px;height:13px}
+  .brand-name{font-family:var(--font-mono);font-weight:700;font-size:15px}
+  .verpill{font-family:var(--font-mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+  .nav-links{display:flex;gap:26px;font-size:14px;color:var(--muted)}
+  .nav-links a:hover{color:var(--text)}
+  .btn{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;border-radius:6px;padding:9px 16px;cursor:pointer;transition:transform .12s,background .15s,border-color .15s;border:1px solid transparent}
+  .btn-primary{background:var(--signal);color:var(--signal-ink)}
+  .btn-primary:hover{transform:translateY(-1px);filter:brightness(1.06)}
+  .btn-ghost{background:var(--panel);border-color:var(--line);color:var(--text)}
+  .btn-ghost:hover{border-color:var(--line-strong)}
+  .btn svg{width:16px;height:16px}
+
+  /* hero */
+  .hero{position:relative;border-top:none}
+  .bg-grid{position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%);mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%);pointer-events:none}
+  .hero-grid{position:relative;display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center}
+  .chip{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--panel)}
+  .dot{width:7px;height:7px;border-radius:999px;background:var(--signal)}
+  .hero h1{font-size:52px;font-weight:700;letter-spacing:-.03em;line-height:1.04;margin:20px 0 0}
+  .hero h1 .hl{color:var(--signal)}
+  .hero p.lead{color:var(--muted);font-size:18px;max-width:520px;margin-top:18px}
+  .hero-cta{display:flex;gap:14px;margin-top:28px;flex-wrap:wrap}
+  .facts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:26px;font-family:var(--font-mono);font-size:12.5px;color:var(--faint)}
+  .facts span{display:inline-flex;align-items:center;gap:8px}
+  .facts b{color:var(--info);font-weight:500}
+  .facts .sep{color:var(--line)}
+  .win{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);box-shadow:0 30px 80px -30px rgba(251,114,153,.22)}
+  .win-bar{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;background:var(--panel-2);border-bottom:1px solid var(--line)}
+  .win-bar .c{width:10px;height:10px;border-radius:999px;background:var(--line-strong)}
+  .win-bar .title{margin-left:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+  .win img{display:block;width:100%}
+
+  /* badges strip */
+  .badges{border-top:1px solid var(--line);background:var(--bg);padding:22px 0}
+  .badges .container{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+  .badge{display:inline-flex;font-family:var(--font-mono);font-size:12px}
+  .badge span{padding:4px 10px;border:1px solid var(--line)}
+  .badge .k{background:var(--panel);color:var(--muted);border-radius:6px 0 0 6px}
+  .badge .v{background:var(--signal);color:var(--signal-ink);border-radius:0 6px 6px 0;border-color:transparent}
+  .badge.alt .v{background:var(--info)}
+
+  /* feature grid */
+  .grid{margin-top:40px;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid;gap:1px;background:var(--line);grid-template-columns:repeat(3,1fr)}
+  .cell{background:var(--panel);padding:26px;transition:background .2s}
+  .cell:hover{background:var(--panel-2)}
+  .cell .ic{width:38px;height:38px;border-radius:9px;background:rgba(251,114,153,.12);display:flex;align-items:center;justify-content:center;color:var(--signal)}
+  .cell .ic svg{width:20px;height:20px}
+  .cell h3{font-size:16px;font-weight:600;margin:16px 0 8px}
+  .cell p{color:var(--muted);font-size:14.5px;line-height:1.6}
+  .cell .foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-family:var(--font-mono);font-size:12px;color:var(--faint)}
+
+  /* gallery */
+  .gal{margin-top:40px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+  .shot .cap{padding:12px 16px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+  .shot .cap b{color:var(--text)}
+  .shot img{display:block;width:100%}
+
+  /* how steps */
+  .steps{margin-top:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+  .step{border:1px solid var(--line);border-radius:12px;padding:22px;background:var(--panel)}
+  .step .n{font-family:var(--font-mono);font-size:13px;color:var(--signal);font-weight:700}
+  .step h3{font-size:16px;margin:12px 0 8px;font-weight:600}
+  .step p{color:var(--muted);font-size:14px}
+
+  /* CLI terminal */
+  .cli-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:40px;align-items:center}
+  .term{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--ink);box-shadow:0 24px 60px -30px rgba(0,174,236,.18)}
+  .term .win-bar .title{margin-left:0}
+  .term-body{font-family:var(--font-mono);font-size:13.5px;line-height:1.75;padding:20px;min-height:320px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+  .term-body .p{color:var(--muted)}
+  .term-body .b{color:var(--info)}
+  .term-body .dollar{color:var(--signal)}
+  .term-body .ok{color:var(--add)}
+  .term-body .dim{color:var(--faint)}
+  .caret{display:inline-block;width:8px;height:1.05em;background:var(--signal);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* install box */
+  .install-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}
+  .box{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:24px}
+  .box h3{font-size:17px;margin-bottom:6px}
+  .box .sub{color:var(--muted);font-size:13.5px;margin-bottom:18px}
+  .tabs{display:flex;gap:2px;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px;background:var(--ink)}
+  .tabs button{flex:1;background:transparent;border:0;color:var(--muted);font-family:var(--font-mono);font-size:12.5px;padding:9px;cursor:pointer;border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--text);border-bottom-color:var(--signal);background:var(--panel-2)}
+  .cmd{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--ink)}
+  .cmd .dollar{color:var(--signal);font-family:var(--font-mono)}
+  .cmd code{font-family:var(--font-mono);font-size:14px;color:var(--text);overflow:auto;white-space:pre}
+  .copy{margin-left:auto;flex:none;background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted);cursor:pointer;padding:6px;display:flex}
+  .copy:hover{color:var(--text);border-color:var(--line-strong)}
+  .copy svg{width:15px;height:15px}
+  .box .note{margin-top:14px;font-size:13px;color:var(--faint)}
+  .box .note a{color:var(--info)}
+
+  /* final cta */
+  .final{position:relative;text-align:center;border-top:1px solid var(--line);padding:120px 0;background:radial-gradient(620px circle at 50% 0%,rgba(251,114,153,.12),transparent 70%)}
+  .final h2{font-size:40px;font-weight:700;letter-spacing:-.02em}
+  .final p{color:var(--muted);max-width:520px;margin:16px auto 0}
+  .final .hero-cta{justify-content:center;margin-top:30px}
+
+  /* footer */
+  footer{border-top:1px solid var(--line);padding:64px 0 40px;background:var(--bg)}
+  .foot-grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
+  .foot-grid h4{font-family:var(--font-mono);font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);margin-bottom:14px}
+  .foot-grid ul{list-style:none;display:flex;flex-direction:column;gap:10px}
+  .foot-grid ul a{color:var(--muted);font-size:14px}
+  .foot-grid ul a:hover{color:var(--text)}
+  .foot-brand p{color:var(--muted);font-size:14px;margin-top:14px;max-width:360px}
+  .foot-bottom{border-top:1px solid var(--line);margin-top:44px;padding-top:22px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-family:var(--font-mono);font-size:12px;color:var(--faint)}
+  .foot-bottom a{color:var(--faint)}.foot-bottom a:hover{color:var(--muted)}
+
+  /* reveal */
+  [data-reveal]{opacity:0;transform:translateY(16px);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
+  [data-reveal].in{opacity:1;transform:none}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel-2);border:1px solid var(--line-strong);color:var(--text);font-family:var(--font-mono);font-size:13px;padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:900px){
+    .hero-grid,.cli-grid,.install-grid{grid-template-columns:1fr;gap:32px}
+    .grid{grid-template-columns:repeat(2,1fr)}
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .gal{grid-template-columns:1fr}
+    .nav-links{display:none}
+    .hero h1{font-size:38px}
+    section{padding:72px 0}
+    .final h2{font-size:30px}
+  }
+  @media (max-width:560px){
+    .grid,.steps{grid-template-columns:1fr}
+    .hero h1{font-size:32px}
+    h2.heading{font-size:27px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    [data-reveal]{opacity:1;transform:none;transition:none}
+    .caret{animation:none}
+  }
+</style>
+</head>
+<body id="top">
+
+<header id="hdr">
+  <div class="container nav">
+    <div class="brand">
+      <span class="glyph" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="3.5" rx="1.75" fill="#121319"/><rect x="6" y="18" width="14" height="3.5" rx="1.75" fill="#121319"/></svg></span>
+      <span class="brand-name">BiliDown</span>
+      <span class="verpill">v0.1.0</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#gallery">界面</a>
+      <a href="#how">怎么用</a>
+      <a href="#cli">命令行</a>
+      <a href="#install">下载</a>
+    </nav>
+    <a class="btn btn-primary" href="https://github.com/awamwang/bilidown/releases">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      下载
+    </a>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero" style="border-top:none;padding:96px 0">
+  <div class="bg-grid"></div>
+  <div class="container hero-grid">
+    <div>
+      <span class="chip"><span class="dot"></span>v0.1.0 已发布 · 桌面应用</span>
+      <h1>B 站内容，<br>一键<span class="hl">落盘</span>。</h1>
+      <p class="lead">哔哩哔哩视频下载器桌面应用。普通视频、多 P、合集、番剧、收藏夹、UP 主投稿，一个统一弹窗全部拿下；DASH 分片断点续传，ffmpeg 零转码合并，弹幕 / 字幕 / 封面附件一并落盘。Windows · macOS · Linux。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://github.com/awamwang/bilidown/releases"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>下载桌面版</a>
+        <a class="btn btn-ghost" href="https://github.com/awamwang/bilidown"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.72.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.4 9.4 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.79-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49a10.26 10.26 0 0 0 6.84-9.72C22 6.58 17.52 2 12 2z"/></svg>在 GitHub 查看</a>
+      </div>
+      <div class="facts">
+        <span>多来源下发</span><span class="sep">·</span>
+        <span><b>DASH</b> 分片续传</span><span class="sep">·</span>
+        <span><b>ffmpeg</b> 零转码合并</span><span class="sep">·</span>
+        <span>弹幕 / 字幕附件</span>
+      </div>
+    </div>
+    <div class="win" data-reveal>
+      <div class="win-bar"><span class="c"></span><span class="c"></span><span class="c"></span><span class="title">BiliDown — 任务列表</span></div>
+      <img src="docs/images/main.png" alt="BiliDown 任务列表界面：封面、UP 主、分 P 完成度与逐任务进度" loading="eager">
+    </div>
+  </div>
+</section>
+
+<!-- BADGES -->
+<div class="badges">
+  <div class="container">
+    <a class="badge" href="https://github.com/awamwang/bilidown/blob/main/LICENSE"><span class="k">license</span><span class="v">GPL-3.0</span></a>
+    <a class="badge alt" href="https://github.com/awamwang/bilidown"><span class="k">platform</span><span class="v">Windows · macOS · Linux</span></a>
+    <span class="badge"><span class="k">python</span><span class="v">≥ 3.10</span></span>
+    <a class="badge" href="https://github.com/awamwang/bilidown/stargazers"><span class="k">source</span><span class="v">open source</span></a>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="container">
+    <div data-reveal>
+      <span class="eyebrow">核心能力</span>
+      <h2 class="heading">从链接到成片，全程自动化</h2>
+      <p class="intro">一个统一下载弹窗打天下：四种来源汇入同一条入队路径，画质、附件、目录与命名一屏确认。</p>
+    </div>
+    <div class="grid">
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div><h3>多来源下发</h3><p>BV/av 链接、b23.tv 短链、多 P、UGC 合集、番剧 ss/ep、收藏夹、UP 主投稿，外加剪贴板自动识别。</p><div class="foot">4 来源 → 1 条 enqueue_batch</div></div>
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div><h3>DASH 分片续传</h3><p>HTTP Range 多线程分片，<span class="mono">.part</span> 字节级断点续传，断网重连只补缺口、不重下整片。</p><div class="foot">并发 1–10 可调</div></div>
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg></div><h3>ffmpeg 零转码合并</h3><p>音视频两路下完 <span class="mono">-c copy</span> 直接合并成 mp4，不重编码、不掉画质，秒级成片。</p><div class="foot">PATH 优先，内嵌兜底</div></div>
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7v8l10-12h-7z"/></svg></div><h3>账号最高画质</h3><p>取账号可用的最高档，无权限自动降级并标注；大会员自然解锁高码率，不做任何破解。</p><div class="foot">扫码登录 / cookie 导入</div></div>
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div><h3>弹幕 / 字幕 / 封面附件</h3><p>封面 jpg、弹幕转 ASS（滚动/顶部/底部、弹幕池分道）、CC 字幕转 srt，跟随任务开关一并落盘。</p><div class="foot">XML 可选保留</div></div>
+      <div class="cell" data-reveal><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v4H3z"/><path d="M3 10h12v11H3z"/><path d="M18 10h3v11h-3z"/></svg></div><h3>命名模板 · 实时预览</h3><p>视频 / 合集 / 番剧三套变量模板，非法字符自动清洗，边输边看成品文件名。</p><div class="foot">{up}/{title}/P{page}_{part}</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- GALLERY -->
+<section id="gallery">
+  <div class="container">
+    <div data-reveal>
+      <span class="eyebrow">界面</span>
+      <h2 class="heading">真实运行截图，所见即所得</h2>
+      <p class="intro">内嵌 Web 服务 + 原生 SPA 桌面壳；行级状态机、逐任务进度与来源浏览，全部在一个窗口里。</p>
+    </div>
+    <div class="gal">
+      <div class="shot" data-reveal><div class="cap"><b>任务列表</b> —— 封面、UP 主、分 P 完成度与逐任务进度，按进行中 / 已完成 / 失败筛选</div><img src="docs/images/main.png" alt="任务列表界面" loading="lazy"></div>
+      <div class="shot" data-reveal><div class="cap"><b>任务明细</b> —— 逐分 P 的状态、体积、文件路径，可直接定位文件或跳转原视频</div><img src="docs/images/task-rows.png" alt="任务明细界面" loading="lazy"></div>
+      <div class="shot" data-reveal><div class="cap"><b>新建下载</b> —— 粘贴链接或 BV 号即可，支持画质、附件、保存目录与磁盘剩余空间提示</div><img src="docs/images/new-task.png" alt="新建下载界面" loading="lazy"></div>
+      <div class="shot" data-reveal><div class="cap"><b>命名模板设置</b> —— 变量说明 + 视频 / 合集 / 番剧三套模板，输入时实时预览成品文件名</div><img src="docs/images/settings-naming.png" alt="命名模板设置界面" loading="lazy"></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW -->
+<section id="how">
+  <div class="container">
+    <div data-reveal>
+      <span class="eyebrow">怎么用</span>
+      <h2 class="heading">四步，从链接到成片</h2>
+    </div>
+    <div class="steps">
+      <div class="step" data-reveal><div class="n">01</div><h3>贴链接</h3><p>复制 B 站链接或 BV 号，新建下载页粘贴；或开着剪贴板监听，复制即自动识别。</p></div>
+      <div class="step" data-reveal><div class="n">02</div><h3>选画质与附件</h3><p>取账号最高画质，勾选弹幕 / 字幕 / 封面，或只下音频（m4a / mp3）。</p></div>
+      <div class="step" data-reveal><div class="n">03</div><h3>确认目录与命名</h3><p>选择保存目录、套用命名模板实时预览；同内容同目录会差额并入已有任务。</p></div>
+      <div class="step" data-reveal><div class="n">04</div><h3>下载并合并</h3><p>分片续传下载、ffmpeg 合并、附件落盘；命中风控自动暂停全队列，稍后手动继续。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- CLI -->
+<section id="cli">
+  <div class="container cli-grid">
+    <div data-reveal>
+      <span class="eyebrow">命令行</span>
+      <h2 class="heading">也有 CLI，脚本化批量</h2>
+      <p class="intro">桌面壳之外，提供 <span class="mono">bilidown</span> 命令行：扫码登录、查看状态、按链接下载，便于放进脚本或无界面环境跑。命令与参数见 <a href="https://github.com/awamwang/bilidown/blob/main/README.md" style="color:var(--info)">README</a>。</p>
+      <p class="intro mono" style="font-size:13px;color:var(--faint)">bilidown login · status · download &lt;url&gt; · logout</p>
+    </div>
+    <div class="term" data-reveal>
+      <div class="win-bar"><span class="c"></span><span class="c"></span><span class="c"></span><span class="title">~/Downloads — bilidown</span></div>
+      <div class="term-body" id="term"><span class="sr" hidden>Samples of the bilidown command-line interface.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section id="install">
+  <div class="container">
+    <div data-reveal>
+      <span class="eyebrow">获取与运行</span>
+      <h2 class="heading">两条路径，开箱或源码</h2>
+      <p class="intro">打包版直接跑单文件 exe / <span class="mono">.app</span>（已内嵌 ffmpeg 与前端资源）；也可从源码运行。源码命令可一键复制。</p>
+    </div>
+    <div class="install-grid">
+      <div class="box" data-reveal>
+        <h3>下载桌面版</h3>
+        <p class="sub">单文件，无需 Python 环境</p>
+        <div class="cmd"><code>Windows BiliDown.exe · macOS BiliDown.app</code></div>
+        <div class="hero-cta" style="margin-top:18px">
+          <a class="btn btn-primary" href="https://github.com/awamwang/bilidown/releases"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>前往 Releases</a>
+        </div>
+        <p class="note">macOS 首次打开若被 Gatekeeper 拦截：本机运行可 <span class="mono">xattr -cr BiliDown.app</span>；正式分发需 Developer ID 签名与公证。</p>
+      </div>
+      <div class="box" data-reveal>
+        <h3>从源码运行</h3>
+        <p class="sub">跨平台，Python ≥ 3.10</p>
+        <div class="tabs" role="tablist">
+          <button class="on" data-cmd-win data-tab="win">Windows</button>
+          <button data-cmd-mac data-tab="mac">macOS / Linux</button>
+        </div>
+        <div class="cmd">
+          <span class="dollar">$</span>
+          <code id="src-cmd">python -m venv .venv; .venv\Scripts\pip install -e .; .venv\Scripts\python -m bilidown</code>
+          <button class="copy" id="src-copy" aria-label="复制源码运行命令"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        </div>
+        <p class="note">依赖 ffmpeg（系统 PATH 或 <span class="mono">tools/ffmpeg/</span>）。详见 <a href="docs/USER-GUIDE.md">操作手册</a>。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section class="final">
+  <div class="container">
+    <h2>把你的收藏夹，变成硬盘里的片库。</h2>
+    <p>开源、本地运行、无上传。装好即用，登录扫码解锁你的最高画质。</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="https://github.com/awamwang/bilidown/releases"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>下载桌面版</a>
+      <a class="btn btn-ghost" href="docs/USER-GUIDE.md"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>操作手册</a>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="container">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <div class="brand">
+          <span class="glyph" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="3.5" rx="1.75" fill="#121319"/><rect x="6" y="18" width="14" height="3.5" rx="1.75" fill="#121319"/></svg></span>
+          <span class="brand-name">BiliDown</span>
+        </div>
+        <p>哔哩哔哩视频下载器桌面应用。Python + aiohttp 内嵌 Web 服务 + pywebview 桌面壳，SQLite 持久化。</p>
+      </div>
+      <div>
+        <h4>产品</h4>
+        <ul>
+          <li><a href="#features">核心能力</a></li>
+          <li><a href="#gallery">界面</a></li>
+          <li><a href="#cli">命令行</a></li>
+          <li><a href="#install">下载</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>项目</h4>
+        <ul>
+          <li><a href="https://github.com/awamwang/bilidown">GitHub 仓库</a></li>
+          <li><a href="docs/USER-GUIDE.md">操作手册</a></li>
+          <li><a href="docs/design.md">设计文档</a></li>
+          <li><a href="docs/adr/">决策记录 ADR</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© awamwang · GPL-3.0-or-later · 仅供个人学习与合法用途，尊重 B 站内容与版权</span>
+      <span>本页模板节拍参考 <a href="https://vibefather.ai/t/dark-developer-tool-launch-page" rel="noopener">VibeFather · Dark Developer Tool Launch Page</a></span>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* header border on scroll */
+  var hdr = document.getElementById("hdr");
+  addEventListener("scroll", function(){ hdr.classList.toggle("scrolled", scrollY > 8); }, {passive:true});
+
+  /* reveal on view */
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, {threshold:.2, rootMargin:"-40px 0px -55px 0px"});
+  document.querySelectorAll("[data-reveal]").forEach(function(el){ if(reduce){el.classList.add("in");} else io.observe(el); });
+
+  /* copy + toast */
+  var toast, tEl=document.getElementById("toast");
+  function showToast(t){ tEl.textContent=t; tEl.classList.add("show"); clearTimeout(toast); toast=setTimeout(function(){tEl.classList.remove("show");},1800); }
+  function copyText(txt){
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(function(){showToast("已复制");},function(){fb();}); }
+      else fb();
+    }catch(e){ fb(); }
+    function fb(){ var ta=document.createElement("textarea"); ta.value=txt; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy"); showToast("已复制");}catch(_){showToast("复制失败");} document.body.removeChild(ta); }
+  }
+
+  /* install tabs (source commands, truthful, from README) */
+  var cmds = {
+    win: "python -m venv .venv; .venv\\Scripts\\pip install -e .; .venv\\Scripts\\python -m bilidown",
+    mac: "python3 -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m bilidown"
+  };
+  var cur = "win", codeEl=document.getElementById("src-cmd");
+  document.querySelectorAll(".tabs button").forEach(function(b){
+    b.addEventListener("click", function(){
+      document.querySelectorAll(".tabs button").forEach(function(x){x.classList.remove("on");});
+      b.classList.add("on"); cur=b.getAttribute("data-tab"); codeEl.textContent=cmds[cur];
+    });
+  });
+  document.getElementById("src-copy").addEventListener("click", function(){ copyText(cmds[cur]); });
+
+  /* hero terminal typing (real bilidown CLI behavior) */
+  var session = [
+    {t:"prompt", v:"bilidown login"},
+    {t:"out", v:"scan this QR code with the Bilibili mobile app:"},
+    {t:"out", v:"(or open: https://passport.bilibili.com/login?qr)"},
+    {t:"out", v:"status: scanned"},
+    {t:"ok",  v:"logged in: 阿瓦姆 (uid 100000, premium)"},
+    {t:"gap"},
+    {t:"prompt", v:"bilidown download \u201Chttps://www.bilibili.com/video/BV1GJ411x7h7\u201D --qn 1080P"},
+    {t:"out", v:"video: 某一期好看的视频  (P1 正片, up: 某UP主)"},
+    {t:"out", v:"quality: 1080P 高码率"},
+    {t:"out", v:"video: 86.3 MiB\u2026"},
+    {t:"out", v:"audio: 12.1 MiB\u2026"},
+    {t:"ok",  v:"saved: ~/Downloads/BiliDown/某一期好看的视频.mp4"},
+    {t:"out", v:"attachment: cover.jpg, danmaku.ass, subtitle.srt"}
+  ];
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function lineHtml(l){
+    if(l.t==="gap") return "<div></div>";
+    if(l.t==="prompt") return '<div><span class="p">~</span> <span class="dollar">$</span> '+esc(l.v)+'</div>';
+    var cls=l.t==="ok"?"ok":"dim";
+    return '<div><span class="'+cls+'">'+esc(l.v)+'</span></div>';
+  }
+
+  var term=document.getElementById("term");
+  var started=false;
+  function renderStatic(){ term.innerHTML=session.map(lineHtml).join(""); }
+  function run(){
+    var i=0;
+    function nextLine(){
+      if(i>=session.length) return;
+      var l=session[i];
+      if(l.t==="gap"){ term.insertAdjacentHTML("beforeend","<div></div>"); i++; setTimeout(nextLine,140); return; }
+      var wrap=document.createElement("div"); term.appendChild(wrap);
+      if(l.t==="prompt"){
+        var prefix='<span class="p">~</span> <span class="dollar">$</span> ';
+        var c=0;
+        (function typeChar(){
+          wrap.innerHTML=prefix+esc(l.v.slice(0,c))+'<span class="caret"></span>';
+          if(c<l.v.length){ c++; setTimeout(typeChar,32); }
+          else { wrap.innerHTML=prefix+esc(l.v); i++; setTimeout(nextLine,380); }
+        })();
+      } else {
+        wrap.innerHTML='<span class="'+(l.t==="ok"?"ok":"dim")+'">'+esc(l.v)+'</span>';
+        i++; setTimeout(nextLine,120);
+      }
+    }
+    nextLine();
+  }
+  function startOnce(){ if(started) return; started=true; if(reduce){ renderStatic(); return; } run(); }
+  var tio=new IntersectionObserver(function(es){ if(es[0].isIntersecting) startOnce(); }, {threshold:.3});
+  tio.observe(term);
+})();
+</script>
+</body>
+</html>
